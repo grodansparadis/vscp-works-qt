@@ -850,6 +850,14 @@ private:
   void getNodeGuids(cguid& guidNode, cguid& guidInterface);
 
   /*!
+    Add the Level II checkbox, node id spinbox and GUID field to the
+    toolbar. Used by connections that have no interface list (MQTT,
+    websocket, UDP and multicast). The node id is used for Level I
+    nodes, the GUID for full Level II nodes.
+  */
+  void addNodeAddressWidgets(void);
+
+  /*!
     Register access for the node, Level I (CLASS1.PROTOCOL, page + offset)
     or full Level II (CLASS2.PROTOCOL, the offset is the 32-bit register,
     the standard registers are at 0xffffff80). Each returns a VSCP error code.

@@ -11,6 +11,7 @@ The toolbar holds the fields that select the node to configure. Which fields are
 | Field | Description |
 | ----- | ----------- |
 | node id | Nickname (node id) of a Level I node (CANAL, SocketCAN and other Level I connections). |
+| Level II | MQTT, websocket, UDP and multicast connections: unchecked, the node is a Level I node addressed with `node id`; checked, it is a full Level II node addressed with its GUID. |
 | GUID / `Set GUID` | GUID of a Level II node. `Set GUID` selects a GUID from the list of [known GUIDs](settings.md?id=guid). |
 | If | Interface on the remote server to use (tcp/ip connections). `---` means none. |
 
@@ -33,7 +34,7 @@ Change a value by editing it in the value column. A changed value is shown in re
 
 ### Full Level II
 
-A Level II node is configured with its GUID: check **Full Level II (using full GUID)** in the tcp/ip connection settings, or **Level II** in the toolbar of an MQTT connection, and enter the GUID of the node (or use `Set GUID`). The registers are then read and written with CLASS2.PROTOCOL read/write register (1024/1, 1024/2) instead of the Level I register events:
+A Level II node is configured with its GUID: check **Full Level II (using full GUID)** in the tcp/ip connection settings, or **Level II** in the toolbar of an MQTT, websocket (ws1, ws2), UDP or multicast connection, and enter the GUID of the node (or use `Set GUID`). The registers are then read and written with CLASS2.PROTOCOL read/write register (1024/1, 1024/2) instead of the Level I register events:
 
 - the user registers are read at their MDF offset (Level II has a 32-bit register space and no pages); only the registers the MDF uses are read (registers, decision matrix and remote variables)
 - the standard registers are at 0xFFFFFF80-0xFFFFFFFF and are shown with that address

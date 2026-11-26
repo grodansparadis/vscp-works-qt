@@ -479,82 +479,37 @@ CFrmNodeConfig::CFrmNodeConfig(QWidget* parent, json* pconn)
 #endif
 
     case CVscpClient::connType::WS1:
-      // GUID
+      addNodeAddressWidgets();
       m_vscpClient = new vscpClientWs1();
-      m_vscpClient->initFromJson(m_connObject.dump());
-      m_vscpClient->setCallbackEv(/*eventReceived*/ cb, this);
+      if (!m_vscpClient->initFromJson(m_connObject.dump())) {
+        QMessageBox::warning(this,
+                             tr(APPNAME),
+                             tr("Invalid websocket connection settings. See log for more details."));
+        return;
+      }
+      // No receive callback: the websocket clients only queue events
+      // when there is none, and register access reads the queue.
       ui->actionConnect->setChecked(true);
       connectToRemoteHost(true);
       break;
 
     case CVscpClient::connType::WS2:
-      // GUID
+      addNodeAddressWidgets();
       m_vscpClient = new vscpClientWs2();
-      m_vscpClient->initFromJson(m_connObject.dump());
-      m_vscpClient->setCallbackEv(/*eventReceived*/ cb, this);
+      if (!m_vscpClient->initFromJson(m_connObject.dump())) {
+        QMessageBox::warning(this,
+                             tr(APPNAME),
+                             tr("Invalid websocket connection settings. See log for more details."));
+        return;
+      }
+      // No receive callback: the websocket clients only queue events
+      // when there is none, and register access reads the queue.
       ui->actionConnect->setChecked(true);
       connectToRemoteHost(true);
       break;
 
     case CVscpClient::connType::MQTT:
-      // if (true /*bFullLevel2*/) {
-
-      m_btnFullLevel2 = new QCheckBox(tr(" Level II"));
-      m_btnFullLevel2->setChecked(m_bFullLevel2);
-      ui->mainToolBar->addWidget(m_btnFullLevel2);
-      connect(m_btnFullLevel2, SIGNAL(clicked()), this, SLOT(checkFullLevel2()));
-      ui->mainToolBar->addSeparator();
-
-      m_nodeidConfig = new QSpinBox();
-      m_nodeidConfig->setRange(0, 0xff);
-      m_nodeidConfig->setValue(1);
-      ui->mainToolBar->addWidget(new QLabel(" node id:"));
-      ui->mainToolBar->addWidget(m_nodeidConfig);
-      ui->mainToolBar->addSeparator();
-
-      // GUID
-      m_guidConfig = new QLineEdit();
-      ui->mainToolBar->addWidget(new QLabel(" GUID: "));
-      ui->mainToolBar->addWidget(m_guidConfig);
-      m_guidConfig->setText("00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:01");
-
-      m_btnSetGUID = new QPushButton(tr(" Set GUID"));
-      ui->mainToolBar->addWidget(m_btnSetGUID);
-      connect(m_btnSetGUID, SIGNAL(clicked()), this, SLOT(selectGuid()));
-
-      if (m_bFullLevel2) {
-        m_nodeidConfig->setEnabled(false);
-      }
-      else {
-        m_guidConfig->setEnabled(false);
-        m_btnSetGUID->setEnabled(false);
-      }
-
-      // }
-      // else {
-      //   // Interface
-      //   m_comboInterface = new QComboBox();
-      //   ui->mainToolBar->addWidget(new QLabel(" If: "));
-      //   ui->mainToolBar->addWidget(m_comboInterface);
-      //   m_comboInterface->addItem(tr("---"));
-
-      //   std::string _str;
-      //   size_t sz = json_if_array.size();
-      //   foreach (const QJsonValue& value, json_if_array) {
-      //     m_comboInterface->addItem(value.toObject().value("if-item").toString());
-      //   }
-
-      //   m_comboInterface->setCurrentText(interface.c_str());
-      //   // std::cout << "interface = " << interface << std::endl;
-
-      //   // Nickname
-      //   m_nodeidConfig = new QSpinBox();
-      //   m_nodeidConfig->setRange(1, 0xfd);
-      //   ui->mainToolBar->addWidget(new QLabel(" node id:"));
-      //   ui->mainToolBar->addWidget(m_nodeidConfig);
-      //   m_nodeidConfig->setValue(1);
-      // }
-      // GUID
+      addNodeAddressWidgets();
       m_vscpClient = new vscpClientMqtt();
       m_vscpClient->initFromJson(m_connObject.dump());
       // m_vscpClient->setCallbackEv(eventReceived, this);
@@ -563,19 +518,29 @@ CFrmNodeConfig::CFrmNodeConfig(QWidget* parent, json* pconn)
       break;
 
     case CVscpClient::connType::UDP:
-      // GUID
+      addNodeAddressWidgets();
       m_vscpClient = new vscpClientUdp();
-      m_vscpClient->initFromJson(m_connObject.dump());
-      m_vscpClient->setCallbackEv(/*eventReceived*/ cb, this);
+      if (!m_vscpClient->initFromJson(m_connObject.dump())) {
+        QMessageBox::warning(this,
+                             tr(APPNAME),
+                             tr("Invalid connection settings. See log for more details."));
+        return;
+      }
+      // No receive callback, register access reads the receive queue
       ui->actionConnect->setChecked(true);
       connectToRemoteHost(true);
       break;
 
     case CVscpClient::connType::MULTICAST:
-      // GUID
+      addNodeAddressWidgets();
       m_vscpClient = new vscpClientMulticast();
-      m_vscpClient->initFromJson(m_connObject.dump());
-      m_vscpClient->setCallbackEv(/*eventReceived*/ cb, this);
+      if (!m_vscpClient->initFromJson(m_connObject.dump())) {
+        QMessageBox::warning(this,
+                             tr(APPNAME),
+                             tr("Invalid connection settings. See log for more details."));
+        return;
+      }
+      // No receive callback, register access reads the receive queue
       ui->actionConnect->setChecked(true);
       connectToRemoteHost(true);
       break;
@@ -1122,9 +1087,25 @@ CFrmNodeConfig::doConnectToRemoteHost(void)
 #endif
 
     case CVscpClient::connType::WS1:
-      break;
-
     case CVscpClient::connType::WS2:
+    case CVscpClient::connType::UDP:
+    case CVscpClient::connType::MULTICAST:
+      QApplication::setOverrideCursor(Qt::WaitCursor);
+      QApplication::processEvents();
+      if (VSCP_ERROR_SUCCESS != (rv = m_vscpClient->connect())) {
+        QApplication::beep();
+        spdlog::error("Session: Unable to connect to remote host. rv={}", rv);
+        QApplication::restoreOverrideCursor();
+        QMessageBox::information(this,
+                                 tr(APPNAME),
+                                 tr("Failed to open a connection to the remote "
+                                    "host (see log for more info)."),
+                                 QMessageBox::Ok);
+      }
+      else {
+        spdlog::info("Session: Successful connect to remote host.");
+        QApplication::restoreOverrideCursor();
+      }
       break;
 
     case CVscpClient::connType::MQTT:
@@ -1143,11 +1124,6 @@ CFrmNodeConfig::doConnectToRemoteHost(void)
       }
       break;
 
-    case CVscpClient::connType::UDP:
-      break;
-
-    case CVscpClient::connType::MULTICAST:
-      break;
   }
 }
 
@@ -1248,9 +1224,20 @@ CFrmNodeConfig::doDisconnectFromRemoteHost(void)
 #endif
 
     case CVscpClient::connType::WS1:
-      break;
-
     case CVscpClient::connType::WS2:
+    case CVscpClient::connType::UDP:
+    case CVscpClient::connType::MULTICAST:
+      if (VSCP_ERROR_SUCCESS != (rv = m_vscpClient->disconnect())) {
+        QApplication::beep();
+        spdlog::error("Session: Unable to disconnect from remote host. rv={}", rv);
+        QMessageBox::information(this,
+                                 tr(APPNAME),
+                                 tr("Failed to disconnect from the remote host"),
+                                 QMessageBox::Ok);
+      }
+      else {
+        spdlog::trace("Session: Successful disconnect from remote host");
+      }
       break;
 
     case CVscpClient::connType::MQTT:
@@ -1268,11 +1255,6 @@ CFrmNodeConfig::doDisconnectFromRemoteHost(void)
       }
       break;
 
-    case CVscpClient::connType::UDP:
-      break;
-
-    case CVscpClient::connType::MULTICAST:
-      break;
   }
 }
 
@@ -1351,6 +1333,42 @@ CFrmNodeConfig::checkFullLevel2(void)
     m_guidConfig->setEnabled(false);
     m_btnSetGUID->setEnabled(false);
   }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// addNodeAddressWidgets
+//
+
+void
+CFrmNodeConfig::addNodeAddressWidgets(void)
+{
+  m_btnFullLevel2 = new QCheckBox(tr(" Level II"));
+  m_btnFullLevel2->setChecked(m_bFullLevel2);
+  ui->mainToolBar->addWidget(m_btnFullLevel2);
+  connect(m_btnFullLevel2, SIGNAL(clicked()), this, SLOT(checkFullLevel2()));
+  ui->mainToolBar->addSeparator();
+
+  // Node id (Level I node)
+  m_nodeidConfig = new QSpinBox();
+  m_nodeidConfig->setRange(0, 0xff);
+  m_nodeidConfig->setValue(1);
+  ui->mainToolBar->addWidget(new QLabel(" node id:"));
+  ui->mainToolBar->addWidget(m_nodeidConfig);
+  ui->mainToolBar->addSeparator();
+
+  // GUID (full Level II node)
+  m_guidConfig = new QLineEdit();
+  ui->mainToolBar->addWidget(new QLabel(" GUID: "));
+  ui->mainToolBar->addWidget(m_guidConfig);
+  m_guidConfig->setText("00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:01");
+
+  m_btnSetGUID = new QPushButton(tr(" Set GUID"));
+  ui->mainToolBar->addWidget(m_btnSetGUID);
+  connect(m_btnSetGUID, SIGNAL(clicked()), this, SLOT(selectGuid()));
+
+  m_nodeidConfig->setEnabled(!m_bFullLevel2);
+  m_guidConfig->setEnabled(m_bFullLevel2);
+  m_btnSetGUID->setEnabled(m_bFullLevel2);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
