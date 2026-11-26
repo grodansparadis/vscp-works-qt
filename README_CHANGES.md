@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Configuration window: full Level II configuration. With full Level II (tcp/ip connection setting, or the **Level II** check box for MQTT) the node is addressed with its GUID and the registers are read and written with CLASS2.PROTOCOL read/write register: standard registers at 0xFFFFFF80, user registers, decision matrix rows and remote variables at their MDF offset. `Update` showed "Full level II configuration is not implemented yet". A full Level II tcp/ip connection has no node id field; the window no longer uses it there. Build against vscp 5e7e295e6 (Level II register functions)
 - Build against vscp 50a5337c3: measurement unit conversion in the helper (`vscp_convertMeasurementUnit()`, ...) and floating point measurement values read and written MSB first, as the specification says
 - TCP/IP: polling (connections with **Poll** set) is fast again. Every poll of an empty receive queue waited the full 2 s response timeout, because the client did not recognize the server's `-OK - No event(s) available` reply, so events arrived late and sending was blocked meanwhile. One poll now takes a round trip (6 ms to a local node). Fixed in the VSCP TCP/IP client; the VSCP pin is updated
 - Bluetooth LE window: dark and light theme (toolbar button), saved with the connection like the other session windows

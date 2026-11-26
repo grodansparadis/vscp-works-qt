@@ -31,7 +31,16 @@ The numerical base used to show values (decimal, hexadecimal, octal or binary) i
 
 Change a value by editing it in the value column. A changed value is shown in red until it has been written to the node with `Update`; written values are shown in blue.
 
-`Full level II configuration is not implemented yet` is shown if `Update` is used for a node that is configured with full Level II (GUID) addressing.
+### Full Level II
+
+A Level II node is configured with its GUID: check **Full Level II (using full GUID)** in the tcp/ip connection settings, or **Level II** in the toolbar of an MQTT connection, and enter the GUID of the node (or use `Set GUID`). The registers are then read and written with CLASS2.PROTOCOL read/write register (1024/1, 1024/2) instead of the Level I register events:
+
+- the user registers are read at their MDF offset (Level II has a 32-bit register space and no pages); only the registers the MDF uses are read (registers, decision matrix and remote variables)
+- the standard registers are at 0xFFFFFF80-0xFFFFFFFF and are shown with that address
+- registers next to each other are read and written with one event (at most 128 registers in a read, 100 in a write)
+- a write is checked against the values the node reads back; a register that reads back with another value gives a write error
+
+The node must answer CLASS2.PROTOCOL read/write register, as nodes built with [vscp-firmware](https://github.com/grodansparadis/vscp-firmware) Level II firmware do.
 
 ## Register tree
 

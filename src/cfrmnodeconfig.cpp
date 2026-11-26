@@ -500,6 +500,7 @@ CFrmNodeConfig::CFrmNodeConfig(QWidget* parent, json* pconn)
       // if (true /*bFullLevel2*/) {
 
       m_btnFullLevel2 = new QCheckBox(tr(" Level II"));
+      m_btnFullLevel2->setChecked(m_bFullLevel2);
       ui->mainToolBar->addWidget(m_btnFullLevel2);
       connect(m_btnFullLevel2, SIGNAL(clicked()), this, SLOT(checkFullLevel2()));
       ui->mainToolBar->addSeparator();
@@ -782,10 +783,17 @@ CFrmNodeConfig::CFrmNodeConfig(QWidget* parent, json* pconn)
           SLOT(onInterfaceChange(int)));
 
   // Node id change
-  connect(m_nodeidConfig,
-          SIGNAL(valueChanged(int)),
-          this,
-          SLOT(onNodeIdChange(int)));
+  if (nullptr != m_nodeidConfig) {
+    connect(m_nodeidConfig,
+            SIGNAL(valueChanged(int)),
+            this,
+            SLOT(onNodeIdChange(int)));
+  }
+
+  // Node GUID change (full Level II): registers must be read again
+  if (nullptr != m_guidConfig) {
+    connect(m_guidConfig, &QLineEdit::textChanged, this, [this]() { onNodeIdChange(0); });
+  }
 
   // Tab bar clicked
   connect(ui->session_tabWidget,
@@ -1331,6 +1339,7 @@ void
 CFrmNodeConfig::checkFullLevel2(void)
 {
   m_bFullLevel2 = m_btnFullLevel2->isChecked();
+  onNodeIdChange(0); // Registers must be read again
 
   if (m_bFullLevel2) {
     m_nodeidConfig->setEnabled(false);
@@ -1342,6 +1351,138 @@ CFrmNodeConfig::checkFullLevel2(void)
     m_guidConfig->setEnabled(false);
     m_btnSetGUID->setEnabled(false);
   }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// getNodeGuids
+//
+
+void
+CFrmNodeConfig::getNodeGuids(cguid& guidNode, cguid& guidInterface)
+{
+  guidInterface.clear();
+  guidNode.clear();
+
+  if (m_bFullLevel2) {
+    // The node is addressed with its own GUID, no interface
+    if (nullptr != m_guidConfig) {
+      guidNode.getFromString(m_guidConfig->text().toStdString());
+    }
+    return;
+  }
+
+  // CAN4VSCP interface (the combo is not there for Level I interfaces like socketcan)
+  std::string str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
+  if (nullptr != m_comboInterface) {
+    str = m_comboInterface->currentText().toStdString();
+  }
+  guidInterface.getFromString(str);
+  guidNode = guidInterface;
+  if (nullptr != m_nodeidConfig) {
+    guidNode.setLSB(m_nodeidConfig->value()); // Node id
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// readNodeRegister
+//
+
+int
+CFrmNodeConfig::readNodeRegister(uint16_t page, uint32_t offset, uint8_t& value)
+{
+  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
+  cguid guidNode, guidInterface;
+  getNodeGuids(guidNode, guidInterface);
+  if (m_bFullLevel2) {
+    return vscp_readLevel2Register(*m_vscpClient, guidNode, offset, value, pworks->m_config_timeout);
+  }
+  return vscp_readLevel1Register(*m_vscpClient,
+                                 guidNode,
+                                 guidInterface,
+                                 page,
+                                 (uint8_t)offset,
+                                 value,
+                                 pworks->m_config_timeout);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// writeNodeRegister
+//
+
+int
+CFrmNodeConfig::writeNodeRegister(uint16_t page, uint32_t offset, uint8_t value)
+{
+  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
+  cguid guidNode, guidInterface;
+  getNodeGuids(guidNode, guidInterface);
+  if (m_bFullLevel2) {
+    return vscp_writeLevel2Register(*m_vscpClient, guidNode, offset, value, pworks->m_config_timeout);
+  }
+  return vscp_writeLevel1Register(*m_vscpClient,
+                                  guidNode,
+                                  guidInterface,
+                                  page,
+                                  (uint8_t)offset,
+                                  value,
+                                  pworks->m_config_timeout);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// readNodeRegisterBlock
+//
+
+int
+CFrmNodeConfig::readNodeRegisterBlock(uint16_t page,
+                                      uint32_t offset,
+                                      uint16_t count,
+                                      std::map<uint32_t, uint8_t>& values)
+{
+  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
+  cguid guidNode, guidInterface;
+  getNodeGuids(guidNode, guidInterface);
+  if (m_bFullLevel2) {
+    return vscp_readLevel2RegisterBlock(*m_vscpClient, guidNode, offset, count, values, nullptr, pworks->m_config_timeout);
+  }
+  std::map<uint8_t, uint8_t> l1values;
+  int rv = vscp_readLevel1RegisterBlock(*m_vscpClient,
+                                        guidNode,
+                                        guidInterface,
+                                        page,
+                                        (uint8_t)offset,
+                                        (uint8_t)count,
+                                        l1values,
+                                        nullptr,
+                                        pworks->m_config_timeout);
+  for (auto const& item : l1values) {
+    values[item.first] = item.second;
+  }
+  return rv;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// writeNodeRegisterBlock
+//
+
+int
+CFrmNodeConfig::writeNodeRegisterBlock(uint16_t page, std::map<uint32_t, uint8_t>& values)
+{
+  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
+  cguid guidNode, guidInterface;
+  getNodeGuids(guidNode, guidInterface);
+  if (m_bFullLevel2) {
+    return vscp_writeLevel2RegisterBlock(*m_vscpClient, guidNode, values, nullptr, pworks->m_config_timeout);
+  }
+  std::map<uint8_t, uint8_t> l1values;
+  for (auto const& item : values) {
+    l1values[(uint8_t)item.first] = item.second;
+  }
+  return vscp_writeLevel1RegisterBlock(*m_vscpClient,
+                                       guidNode,
+                                       guidInterface,
+                                       page,
+                                       l1values,
+                                       nullptr,
+                                       pworks->m_config_timeout);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1458,13 +1599,7 @@ CFrmNodeConfig::onNodeIdChange(int nodeid)
 void
 CFrmNodeConfig::update(void)
 {
-  if (m_bFullLevel2) {
-    QMessageBox::information(this,
-                             tr(APPNAME),
-                             tr("Full level II configuration is not implemented yet."),
-                             QMessageBox::Ok);
-  }
-  else {
+  {
 
     if (!m_nUpdates) {
 
@@ -1551,19 +1686,6 @@ CFrmNodeConfig::writeChanges(void)
   QApplication::setOverrideCursor(Qt::WaitCursor);
   QApplication::processEvents();
 
-  // CAN4VSCP interface
-  std::string str;
-  if (nullptr == m_comboInterface) {
-    str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
-  }
-  else {
-    str = m_comboInterface->currentText().toStdString();
-  }
-  cguid guidInterface;
-  cguid guidNode;
-  guidInterface.getFromString(str);
-  guidNode = guidInterface;
-  guidNode.setLSB(m_nodeidConfig->value()); // Set node id
 
   QTreeWidgetItemIterator item(ui->treeWidgetRegisters);
   while (*item) {
@@ -1579,13 +1701,7 @@ CFrmNodeConfig::writeChanges(void)
       }
 
       uint8_t value = vscp_readStringValue((*item)->text(REG_COL_VALUE).toStdString());
-      if (VSCP_ERROR_SUCCESS == (rv = vscp_writeLevel1Register(*m_vscpClient,
-                                                               guidNode,
-                                                               guidInterface,
-                                                               itemReg->m_regPage,
-                                                               itemReg->m_regOffset,
-                                                               value,
-                                                               pworks->m_config_timeout))) {
+      if (VSCP_ERROR_SUCCESS == (rv = writeNodeRegister(itemReg->m_regPage, itemReg->m_regOffset, value))) {
 
         m_userregs.setChangedState(itemReg->m_regOffset, itemReg->m_regPage, false);
 
@@ -1651,21 +1767,10 @@ CFrmNodeConfig::doUpdate(std::string mdfpath)
     return VSCP_ERROR_CONNECTION;
   }
 
-  // CAN4VSCP interface
-  std::string str;
-  // The interface combo is not available for level I interfaces like socketcan
-  if (nullptr == m_comboInterface) {
-    str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
-  }
-  else {
-    str = m_comboInterface->currentText().toStdString();
-  }
+  // Node (and CAN4VSCP interface for Level I)
   cguid guidInterface;
   cguid guidNode;
-  guidInterface.getFromString(str);
-  guidNode = guidInterface;
-  // node id
-  guidNode.setLSB(m_nodeidConfig->value());
+  getNodeGuids(guidNode, guidInterface);
   // cguid guidNode("FF:FF:FF:FF:FF:FF:FF:F5:01:00:00:00:00:00:00:01");
 
   QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
@@ -1674,7 +1779,8 @@ CFrmNodeConfig::doUpdate(std::string mdfpath)
 
   ui->statusBar->showMessage(tr("Reading standard registers from device..."));
 
-  int rv = m_stdregs.init(*m_vscpClient, guidNode, guidInterface, nullptr, pworks->m_config_timeout);
+  int rv = m_bFullLevel2 ? m_stdregs.initLevel2(*m_vscpClient, guidNode, nullptr, pworks->m_config_timeout)
+                         : m_stdregs.init(*m_vscpClient, guidNode, guidInterface, nullptr, pworks->m_config_timeout);
   if (VSCP_ERROR_SUCCESS != rv) {
     QApplication::beep();
     ui->statusBar->showMessage(tr("Failed to read standard registers from device. rv=") +
@@ -1884,8 +1990,13 @@ CFrmNodeConfig::fillDeviceHtmlInfo(void)
 
   html += "<b>Node id</b>:<font color=\"#009900\"> ";
   html += QString::number(m_stdregs.getNickname()).toStdString();
-  html += " </font> addressed node id is:<font color=\"#009900\"> ";
-  html += m_nodeidConfig->text().toStdString();
+  if (m_bFullLevel2) {
+    html += " </font> full Level II, addressed with its GUID<font color=\"#009900\">";
+  }
+  else if (nullptr != m_nodeidConfig) {
+    html += " </font> addressed node id is:<font color=\"#009900\"> ";
+    html += m_nodeidConfig->text().toStdString();
+  }
   html += "<br>";
 
   html += "</font><b>Interface</b>:<font color=\"#009900\"> ";
@@ -1898,7 +2009,7 @@ CFrmNodeConfig::fillDeviceHtmlInfo(void)
   html += "<br>";
 
   html += "</font><b>Nickname</b>:<font color=\"#009900\"> ";
-  html += m_nodeidConfig->text().toStdString();
+  html += (nullptr != m_nodeidConfig) ? m_nodeidConfig->text().toStdString() : std::string("-");
   html += "<br>";
 
   // Device GUID
@@ -1916,9 +2027,8 @@ CFrmNodeConfig::fillDeviceHtmlInfo(void)
     str = m_comboInterface->currentText().toStdString();
   }
   cguid guidNode;
-  guidNode.getFromString(str);
-  // node id
-  guidNode.setLSB(m_nodeidConfig->value());
+  cguid guidInterface;
+  getNodeGuids(guidNode, guidInterface);
   html += "</font><b>Proxy GUID</b>:<font color=\"#009900\"> ";
   html += guidNode.toString();
   html += "<br>";
@@ -2232,19 +2342,6 @@ CFrmNodeConfig::readSelectedRegisterValues(void)
   QApplication::setOverrideCursor(Qt::WaitCursor);
   QApplication::processEvents();
 
-  // CAN4VSCP interface
-  std::string str;
-  if (nullptr == m_comboInterface) {
-    str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
-  }
-  else {
-    str = m_comboInterface->currentText().toStdString();
-  }
-  cguid guidInterface;
-  cguid guidNode;
-  guidInterface.getFromString(str);
-  guidNode = guidInterface;
-  guidNode.setLSB(m_nodeidConfig->value()); // Set node id
 
   QList<QTreeWidgetItem*> listSelected =
     ui->treeWidgetRegisters->selectedItems();
@@ -2252,13 +2349,7 @@ CFrmNodeConfig::readSelectedRegisterValues(void)
     if (item->type() == TREE_LIST_REGISTER_TYPE) {
       CRegisterWidgetItem* itemReg = (CRegisterWidgetItem*)item;
       uint8_t value                = vscp_readStringValue(item->text(REG_COL_VALUE).toStdString());
-      if (VSCP_ERROR_SUCCESS == (rv = vscp_readLevel1Register(*m_vscpClient,
-                                                              guidNode,
-                                                              guidInterface,
-                                                              itemReg->m_regPage,
-                                                              itemReg->m_regOffset,
-                                                              value,
-                                                              pworks->m_config_timeout))) {
+      if (VSCP_ERROR_SUCCESS == (rv = readNodeRegister(itemReg->m_regPage, itemReg->m_regOffset, value))) {
         item->setText(REG_COL_VALUE, pworks->decimalToStringInBase(value, m_baseComboBox->currentIndex()).toStdString().c_str());
         item->setForeground(REG_COL_VALUE, QBrush(QColor("black")));
       }
@@ -2300,19 +2391,6 @@ CFrmNodeConfig::writeSelectedRegisterValues(void)
   QApplication::setOverrideCursor(Qt::WaitCursor);
   QApplication::processEvents();
 
-  // CAN4VSCP interface
-  std::string str;
-  if (nullptr == m_comboInterface) {
-    str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
-  }
-  else {
-    str = m_comboInterface->currentText().toStdString();
-  }
-  cguid guidInterface;
-  cguid guidNode;
-  guidInterface.getFromString(str);
-  guidNode = guidInterface;
-  guidNode.setLSB(m_nodeidConfig->value()); // Set node id
 
   // Walk through selected items
   QList<QTreeWidgetItem*> listSelected = ui->treeWidgetRegisters->selectedItems();
@@ -2320,13 +2398,7 @@ CFrmNodeConfig::writeSelectedRegisterValues(void)
     if (item->type() == TREE_LIST_REGISTER_TYPE) {
       CRegisterWidgetItem* itemReg = (CRegisterWidgetItem*)item;
       uint8_t value                = vscp_readStringValue(item->text(REG_COL_VALUE).toStdString());
-      if (VSCP_ERROR_SUCCESS == (rv = vscp_writeLevel1Register(*m_vscpClient,
-                                                               guidNode,
-                                                               guidInterface,
-                                                               itemReg->m_regPage,
-                                                               itemReg->m_regOffset,
-                                                               value,
-                                                               pworks->m_config_timeout))) {
+      if (VSCP_ERROR_SUCCESS == (rv = writeNodeRegister(itemReg->m_regPage, itemReg->m_regOffset, value))) {
         // Certain that read value is the same as the one we just wrote here
         m_userregs.setChangedState(itemReg->m_regOffset, itemReg->m_regPage, false);
         m_userregs.putReg(itemReg->m_regOffset,
@@ -3733,9 +3805,12 @@ CFrmNodeConfig::renderStandardRegisters(void)
       return false;
     }
 
-    // Save register pos for later reference
+    // Save register pos for later reference (Level II: 0xffffff80 - 0xffffffff)
     itemReg->m_regPage   = 0;
     itemReg->m_regOffset = m_stdregs.m_vscp_standard_registers_defs[i].reg;
+    if (m_bFullLevel2) {
+      itemReg->m_regOffset += VSCP_LEVEL2_STDREG_OFFSET;
+    }
 
     Qt::ItemFlags itemFlags =
       Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemNeverHasChildren;
@@ -3750,8 +3825,13 @@ CFrmNodeConfig::renderStandardRegisters(void)
 
     // Register pospos
     uint8_t reg = m_stdregs.m_vscp_standard_registers_defs[i].reg;
-    str         = "0 : " + QString::number(reg, 10).toStdString();
-    str += " / 0x" + QString::number(reg, 16).toStdString();
+    if (m_bFullLevel2) {
+      str = "0x" + QString::number(itemReg->m_regOffset, 16).toStdString();
+    }
+    else {
+      str = "0 : " + QString::number(reg, 10).toStdString();
+      str += " / 0x" + QString::number(reg, 16).toStdString();
+    }
     itemReg->setText(REG_COL_POS, str.c_str());
     itemReg->setTextAlignment(REG_COL_POS, Qt::AlignCenter);
 
@@ -3810,17 +3890,9 @@ CFrmNodeConfig::renderRegisters(void)
   ui->treeWidgetRegisters->clear(); // Clear the tree
   m_mapPageToPageHeader.clear();    // Clear the page map
 
-  std::string str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
-  if (nullptr != m_comboInterface) {
-    str = m_comboInterface->currentText().toStdString();
-  }
   cguid guidInterface;
   cguid guidNode;
-  guidInterface.getFromString(str);
-  guidNode = guidInterface;
-
-  // node id
-  guidNode.setLSB(m_nodeidConfig->value());
+  getNodeGuids(guidNode, guidInterface);
 
   // ----------------------------------------------------------
   // Fill status info
@@ -3842,7 +3914,13 @@ CFrmNodeConfig::renderRegisters(void)
   spdlog::trace("MDF page count = {}", nPages);
 
   // Get user registers for all pages
-  rv = m_userregs.init(*m_vscpClient, guidNode, guidInterface, pages, nullptr, pworks->m_config_timeout);
+  if (m_bFullLevel2) {
+    // The registers the MDF uses, at their offset
+    rv = m_userregs.initLevel2(*m_vscpClient, guidNode, m_mdf, nullptr, pworks->m_config_timeout);
+  }
+  else {
+    rv = m_userregs.init(*m_vscpClient, guidNode, guidInterface, pages, nullptr, pworks->m_config_timeout);
+  }
   if (VSCP_ERROR_SUCCESS != rv) {
     std::cout << "Failed to read/read user regs: " << rv << std::endl;
     QApplication::beep();
@@ -4906,32 +4984,13 @@ CFrmNodeConfig::readSelectedDMRow(void)
   QApplication::setOverrideCursor(Qt::WaitCursor);
   QApplication::processEvents();
 
-  // CAN4VSCP interface
-  std::string str;
-  if (nullptr == m_comboInterface) {
-    str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
-  }
-  else {
-    str = m_comboInterface->currentText().toStdString();
-  }
-  cguid guidInterface;
-  cguid guidNode;
-  guidInterface.getFromString(str);
-  guidNode = guidInterface;
 
-  // node id
-  guidNode.setLSB(m_nodeidConfig->value());
-
-  std::map<uint8_t, uint8_t> values;
-  if (VSCP_ERROR_SUCCESS != (rv = vscp_readLevel1RegisterBlock(*m_vscpClient,
-                                                               guidNode,
-                                                               guidInterface,
-                                                               item->m_pDM->getStartPage(),
-                                                               item->m_pDM->getStartOffset() + (item->m_row * item->m_pDM->getRowSize()),
-                                                               item->m_pDM->getRowSize(),
-                                                               values,
-                                                               nullptr,
-                                                               pworks->m_config_timeout))) {
+  std::map<uint32_t, uint8_t> values;
+  if (VSCP_ERROR_SUCCESS !=
+      (rv = readNodeRegisterBlock(item->m_pDM->getStartPage(),
+                                  item->m_pDM->getStartOffset() + (item->m_row * item->m_pDM->getRowSize()),
+                                  item->m_pDM->getRowSize(),
+                                  values))) {
 
     QApplication::restoreOverrideCursor();
     QApplication::processEvents();
@@ -4946,9 +5005,9 @@ CFrmNodeConfig::readSelectedDMRow(void)
   }
 
   for (int i = 0; i < item->m_pDM->getRowSize(); i++) {
-    uint8_t pos = item->m_pDM->getStartOffset() +
-                  (item->m_row * item->m_pDM->getRowSize()) +
-                  i;
+    uint32_t pos = item->m_pDM->getStartOffset() +
+                   (item->m_row * item->m_pDM->getRowSize()) +
+                   i;
     m_userregs.putReg(pos,
                       item->m_pDM->getStartPage(),
                       values[pos]);
@@ -4985,37 +5044,16 @@ CFrmNodeConfig::writeSelectedDMRow(void)
   QApplication::setOverrideCursor(Qt::WaitCursor);
   QApplication::processEvents();
 
-  // CAN4VSCP interface
-  std::string str;
-  if (nullptr == m_comboInterface) {
-    str = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
-  }
-  else {
-    str = m_comboInterface->currentText().toStdString();
-  }
-  cguid guidInterface;
-  cguid guidNode;
-  guidInterface.getFromString(str);
-  guidNode = guidInterface;
 
-  // node id
-  guidNode.setLSB(m_nodeidConfig->value());
-
-  std::map<uint8_t, uint8_t> values;
+  std::map<uint32_t, uint8_t> values;
   for (int i = 0; i < item->m_pDM->getRowSize(); i++) {
-    uint8_t pos = item->m_pDM->getStartOffset() +
-                  (item->m_row * item->m_pDM->getRowSize()) +
-                  i;
+    uint32_t pos = item->m_pDM->getStartOffset() +
+                   (item->m_row * item->m_pDM->getRowSize()) +
+                   i;
     values[pos] = m_userregs.getReg(pos, item->m_pDM->getStartPage());
   }
 
-  if (VSCP_ERROR_SUCCESS != (rv = vscp_writeLevel1RegisterBlock(*m_vscpClient,
-                                                                guidNode,
-                                                                guidInterface,
-                                                                item->m_pDM->getStartPage(),
-                                                                values,
-                                                                nullptr,
-                                                                pworks->m_config_timeout))) {
+  if (VSCP_ERROR_SUCCESS != (rv = writeNodeRegisterBlock(item->m_pDM->getStartPage(), values))) {
 
     QApplication::restoreOverrideCursor();
     QApplication::processEvents();
@@ -5030,9 +5068,9 @@ CFrmNodeConfig::writeSelectedDMRow(void)
   }
 
   for (int i = 0; i < item->m_pDM->getRowSize(); i++) {
-    uint8_t pos = item->m_pDM->getStartOffset() +
-                  (item->m_row * item->m_pDM->getRowSize()) +
-                  i;
+    uint32_t pos = item->m_pDM->getStartOffset() +
+                   (item->m_row * item->m_pDM->getRowSize()) +
+                   i;
     // Mark register as written
     m_userregs.setChangedState(pos, item->m_pDM->getStartPage(), false);
     updateChangeDM(pos, item->m_pDM->getStartPage());

@@ -155,7 +155,8 @@ set(VSCP_FETCH_CONTENT_OPTIONS
 
 FetchContent_Declare(
   vscp
-  # Pinned to VSCP master with measurement unit conversion and float
+  # Pinned to VSCP master with Level II register read/write (full Level II
+  # node configuration), measurement unit conversion and float
   # measurement values MSB first, the TCP/IP empty receive queue fix (polling
   # no longer waits 2 s per poll), the safe MDF load/save and full MDF
   # specification support, the register read/write fix and the ws1/ws2
@@ -168,8 +169,8 @@ FetchContent_Declare(
   # submodules.
   # Get URL_HASH with:
   # curl -sL https://codeload.github.com/grodansparadis/vscp/tar.gz/<commit> | sha256sum
-  URL https://codeload.github.com/grodansparadis/vscp/tar.gz/50a5337c3d09b3c9dc68b2f2c38f27f3832da3a3
-  URL_HASH SHA256=fa144ac34be2bedf85da00cbef01bfd3a95c9f990ad611224a41ee43c45d8e81
+  URL https://codeload.github.com/grodansparadis/vscp/tar.gz/5e7e295e6ffeb25361525ab8b42ae6cad97c01fe
+  URL_HASH SHA256=9a1a54f482e66eac896e49e8c323dd40bf8609123f8a9d4668233ab5397d6781
   ${VSCP_FETCH_CONTENT_OPTIONS}
 )
 FetchContent_MakeAvailable(vscp)

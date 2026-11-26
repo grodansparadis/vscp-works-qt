@@ -840,6 +840,25 @@ private:
   /// True if full Level II handling
   bool m_bFullLevel2;
 
+  /*!
+    Get the GUIDs that address the node. Level I: the selected interface
+    and the node id (nickname) in the LSB of the node GUID. Full Level II:
+    the GUID entered for the node and no interface.
+    @param guidNode GUID of the node
+    @param guidInterface GUID of the interface (all zero if none)
+  */
+  void getNodeGuids(cguid& guidNode, cguid& guidInterface);
+
+  /*!
+    Register access for the node, Level I (CLASS1.PROTOCOL, page + offset)
+    or full Level II (CLASS2.PROTOCOL, the offset is the 32-bit register,
+    the standard registers are at 0xffffff80). Each returns a VSCP error code.
+  */
+  int readNodeRegister(uint16_t page, uint32_t offset, uint8_t& value);
+  int writeNodeRegister(uint16_t page, uint32_t offset, uint8_t value);
+  int readNodeRegisterBlock(uint16_t page, uint32_t offset, uint16_t count, std::map<uint32_t, uint8_t>& values);
+  int writeNodeRegisterBlock(uint16_t page, std::map<uint32_t, uint8_t>& values);
+
   /// MDF definitions
   CMDF m_mdf;
 
