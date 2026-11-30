@@ -29,23 +29,37 @@
 #define RS232XMODEM_H
 
 #include <QByteArray>
+#include <QList>
 #include <QString>
 
 /*!
-  XMODEM receiver of the raw RS-232 window (no port and no timers, so it can
-  be tested).
+  A file of a YMODEM batch (or the one file of an XMODEM transfer)
+*/
+struct CXmodemFile
+{
+  QString name;     ///< Name as the sender gave it (empty for XMODEM)
+  qint64 size = -1; ///< Size from the YMODEM header, -1 if not known
+  QByteArray data;
+};
 
-  Handles XMODEM with checksum, XMODEM-CRC and XMODEM-1K (128 and 1024 byte
-  blocks, also mixed). The receiver starts the transfer: it sends 'C' to ask
-  for CRC mode and, if the sender does not answer, falls back to NAK
-  (checksum mode), as rx and lrzsz do.
+/*!
+  XMODEM and YMODEM receiver of the raw RS-232 window (no port and no
+  timers, so it can be tested).
+
+  XMODEM: checksum, CRC and 1K (128 and 1024 byte blocks, also mixed). The
+  receiver starts the transfer: it sends 'C' to ask for CRC mode and, if the
+  sender does not answer, falls back to NAK (checksum mode), as rx and lrzsz
+  do. XMODEM has no file length: the last block is padded (usually with
+  0x1A) and the padding is kept in data().
+
+  YMODEM (batch): always CRC. Each file starts with block 0, which holds the
+  file name and size; then come the data blocks (1, 2, ...) and EOT. The
+  data is cut to the size from block 0. A block 0 with an empty name ends
+  the batch. Finished files are taken with takeFiles().
 
   Received bytes go to feed(), the time that passed to tick(). Both return
   the bytes to send back to the sender (ACK, NAK, CAN ...), which may be
   empty. The transfer is over when state() is Done, Failed or Cancelled.
-
-  XMODEM has no file length: the last block is padded (usually with 0x1A)
-  and the padding is kept in data().
 */
 class CXmodemReceiver
 {
@@ -53,9 +67,9 @@ public:
   enum class State
   {
     Idle,      ///< Not started
-    Starting,  ///< Asking the sender to start ('C' or NAK)
+    Starting,  ///< Asking the sender to start a file ('C' or NAK)
     Receiving, ///< Blocks are coming
-    Done,      ///< The sender sent EOT, data() holds the file
+    Done,      ///< The transfer is over
     Failed,    ///< Gave up (see error())
     Cancelled  ///< Cancelled with cancel()
   };
@@ -71,7 +85,7 @@ public:
   /// Time between start requests
   static constexpr int START_INTERVAL_MS = 3000;
 
-  /// 'C' requests before falling back to checksum mode (NAK)
+  /// 'C' requests before falling back to checksum mode (NAK), XMODEM only
   static constexpr int CRC_TRIES = 3;
 
   /// Start requests in all before giving up
@@ -92,7 +106,7 @@ public:
   CXmodemReceiver() { reset(); }
 
   /// Start a transfer; returns the first request ('C') to send
-  QByteArray start(void);
+  QByteArray start(bool ymodem = false);
 
   /// Process received bytes; returns the reply
   QByteArray feed(const QByteArray& data);
@@ -111,8 +125,17 @@ public:
   /// True while a transfer is going on
   bool isActive(void) const { return (State::Starting == m_state) || (State::Receiving == m_state); }
 
-  /// The received file (with the padding of the last block)
-  const QByteArray& data(void) const { return m_data; }
+  /// True for a YMODEM transfer
+  bool ymodem(void) const { return m_ymodem; }
+
+  /// XMODEM: the received file (with the padding of the last block)
+  const QByteArray& data(void) const { return m_file.data; }
+
+  /// YMODEM: the file being received (name, size and data so far)
+  const CXmodemFile& current(void) const { return m_file; }
+
+  /// YMODEM: files received completely since the last call
+  QList<CXmodemFile> takeFiles(void);
 
   /// Why the transfer failed
   const QString& error(void) const { return m_error; }
@@ -120,7 +143,7 @@ public:
   /// True if the blocks use CRC-16, false for the 8 bit checksum
   bool crcMode(void) const { return m_crc; }
 
-  /// Blocks received
+  /// Data blocks received of the current file
   int blocks(void) const { return m_blocks; }
 
   /// CRC-16/XMODEM (polynomial 0x1021, start 0)
@@ -130,11 +153,16 @@ private:
   QByteArray parse(void);
   QByteArray fail(const QString& error);
   QByteArray nak(void);
+  QByteArray header(const char* payload, int size);
+  QByteArray nextFile(void);
 
   State m_state;
-  QByteArray m_buf;  ///< Received bytes not yet handled
-  QByteArray m_data; ///< The file
+  QByteArray m_buf; ///< Received bytes not yet handled
+  CXmodemFile m_file;
+  QList<CXmodemFile> m_files; ///< YMODEM: finished files not yet taken
   QString m_error;
+  bool m_ymodem;
+  bool m_header; ///< YMODEM: block 0 (file name and size) comes next
   bool m_crc;
   bool m_canSeen;    ///< A CAN was received (two in a row cancel)
   quint8 m_expected; ///< Number of the next block
@@ -145,14 +173,20 @@ private:
 };
 
 /*!
-  XMODEM sender of the raw RS-232 window (no port and no timers, so it can be
-  tested).
+  XMODEM and YMODEM sender of the raw RS-232 window (no port and no timers,
+  so it can be tested).
 
-  The receiver starts the transfer: 'C' asks for CRC-16, NAK for the 8 bit
-  checksum. With use1k, 1024 byte blocks (XMODEM-1K) are sent when the
-  receiver asked for CRC and more than 896 bytes are left; the rest goes in
-  128 byte blocks. A checksum receiver always gets 128 byte blocks. Blocks
-  are padded with 0x1A.
+  The receiver starts each file: 'C' asks for CRC-16, NAK for the 8 bit
+  checksum (XMODEM only; YMODEM is always CRC). With 1K, 1024 byte blocks
+  are sent when the receiver asked for CRC and more than 896 bytes are left;
+  the rest goes in 128 byte blocks. A checksum receiver always gets 128 byte
+  blocks. Blocks are padded with 0x1A. YMODEM always uses 1K.
+
+  YMODEM sends block 0 with the file name and size before each file, and a
+  block 0 with no name after the last one. If that last block is not
+  answered within END_TIMEOUT_MS the transfer is still Done: every file was
+  ACKed already, and receivers (lrzsz rb) may exit before their ACK gets
+  through.
 
   Received bytes go to feed(), the time that passed to tick(). Both return
   the bytes to send (a block, EOT, CAN ...), which may be empty. The
@@ -164,10 +198,10 @@ public:
   enum class State
   {
     Idle,      ///< Not started
-    Waiting,   ///< Waiting for the receiver to ask for the first block
+    Waiting,   ///< Waiting for the receiver to ask for a file ('C' or NAK)
     Sending,   ///< A block was sent, waiting for ACK
     Ending,    ///< EOT was sent, waiting for ACK
-    Done,      ///< The receiver ACKed EOT
+    Done,      ///< The transfer is over
     Failed,    ///< Gave up (see error())
     Cancelled  ///< Cancelled with cancel()
   };
@@ -178,13 +212,19 @@ public:
   /// Time to wait for the answer to a block or EOT before sending it again
   static constexpr int REPLY_TIMEOUT_MS = 10000;
 
+  /// YMODEM: time to wait for the ACK of the block that ends the batch
+  static constexpr int END_TIMEOUT_MS = 2000;
+
   /// Errors in a row before giving up
   static constexpr int MAX_ERRORS = 10;
 
   CXmodemSender() { reset(); }
 
-  /// Start sending data; nothing is sent until the receiver asks
+  /// Start sending data with XMODEM; nothing is sent until the receiver asks
   void start(const QByteArray& data, bool use1k);
+
+  /// Start sending files with YMODEM (name and data of each)
+  void startYmodem(const QList<CXmodemFile>& files);
 
   /// Process received bytes; returns what to send
   QByteArray feed(const QByteArray& data);
@@ -206,6 +246,9 @@ public:
     return (State::Waiting == m_state) || (State::Sending == m_state) || (State::Ending == m_state);
   }
 
+  /// True for a YMODEM transfer
+  bool ymodem(void) const { return m_ymodem; }
+
   /// Why the transfer failed
   const QString& error(void) const { return m_error; }
 
@@ -215,26 +258,45 @@ public:
   /// True if 1024 byte blocks may be sent
   bool use1k(void) const { return m_1k; }
 
-  /// Bytes of the file the receiver has ACKed
+  /// Bytes of the current file the receiver has ACKed
   qint64 sent(void) const { return m_pos; }
 
-  /// Size of the file
+  /// Size of the current file
   qint64 size(void) const { return m_data.size(); }
+
+  /// YMODEM: index of the current file (equal to fileCount() at the end)
+  int fileIndex(void) const { return m_fileIndex; }
+
+  /// Number of files (1 for XMODEM)
+  int fileCount(void) const { return m_ymodem ? static_cast<int>(m_files.size()) : 1; }
+
+  /// YMODEM: name of the current file
+  QString fileName(void) const;
+
+  /// Bytes of all files
+  qint64 totalSize(void) const;
 
 private:
   QByteArray block(void);
+  QByteArray headerBlock(void);
+  QByteArray makeBlock(quint8 number, QByteArray payload, int size);
   QByteArray resend(void);
   QByteArray fail(const QString& error);
+  void selectFile(int index);
 
   State m_state;
-  QByteArray m_data;
+  QByteArray m_data; ///< The current file
+  QList<CXmodemFile> m_files;
   QString m_error;
+  bool m_ymodem;
+  bool m_header; ///< YMODEM: block 0 is what is sent (or asked for) next
+  int m_fileIndex;
   bool m_1k;
   bool m_crc;
   bool m_canSeen;
-  qint64 m_pos;     ///< Start of the block being sent
-  int m_blockSize;  ///< Size of the block being sent
-  quint8 m_number;  ///< Number of the block being sent
+  qint64 m_pos;    ///< Start of the block being sent
+  int m_blockSize; ///< Size of the block being sent
+  quint8 m_number; ///< Number of the block being sent
   int m_errors;
   int m_idleMs;
 };

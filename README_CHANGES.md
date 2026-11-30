@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- RS-232 terminal window: YMODEM. **Send files with YMODEM...** (arrow next to Send file) sends one or more files with their names and sizes; **Receive files with YMODEM...** (arrow next to Receive file) receives a batch into a folder, each file under its own name and exact size, without overwriting existing files. Tests in rs232_xmodem_regressions and transfers with `sb`/`rb` (lrzsz) in rs232_session_regressions, which now runs the lrzsz tools behind socat so their last ACK is not lost on the pseudo terminal
 - RS-232 terminal window: files can be sent with XMODEM and XMODEM-1K (the arrow next to **Send file**). The receiver chooses CRC or checksum; blocks that are not accepted or not answered are sent again. Tested with rs232_xmodem_regressions (also against the window's own receiver) and transfers to `rx` (lrzsz) in rs232_session_regressions
 - New connection dialog (`File/New connection...`): **Raw MQTT** and **Raw CAN** can be chosen there too; they could only be added from the connection tree. The new connection is opened in the MQTT raw explorer or the CAN raw explorer, as when it is added from the tree
 - RS-232 terminal window: **Receive file** receives a file with XMODEM (checksum, CRC and 1K blocks; damaged blocks are asked for again, the file is only written when the transfer succeeds). Tests rs232_xmodem_regressions and a transfer from `sx` (lrzsz) in rs232_session_regressions

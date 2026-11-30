@@ -89,6 +89,41 @@ loopback(CXmodemSender& tx, X& rx, const QByteArray& data, bool use1k, bool chec
   return false;
 }
 
+/// Run a YMODEM batch from our sender to our receiver; returns the files received
+QList<CXmodemFile>
+loopbackYmodem(CXmodemSender& tx, X& rx, const QList<CXmodemFile>& files)
+{
+  QList<CXmodemFile> received;
+  tx.startYmodem(files);
+  QByteArray toSender = rx.start(true);
+  for (int round = 0; round < 100000; round++) {
+    const QByteArray toReceiver = tx.feed(toSender);
+    toSender                    = rx.feed(toReceiver);
+    received += rx.takeFiles();
+    if ((!tx.isActive() && !rx.isActive()) || (toSender.isEmpty() && toReceiver.isEmpty())) {
+      break;
+    }
+  }
+  return received;
+}
+
+/// YMODEM block 0 as lrzsz sb makes it: name, size, mtime and mode
+QByteArray
+headerBlock(const QByteArray& info, bool big = false)
+{
+  QByteArray payload = info;
+  payload.append(QByteArray((big ? 1024 : 128) - payload.size(), '\0'));
+  QByteArray out;
+  out.append(big ? X::STX : X::SOH);
+  out.append(char(0));
+  out.append(char(0xff));
+  out.append(payload);
+  const quint16 c = X::crc16(payload.constData(), payload.size());
+  out.append(static_cast<char>(c >> 8));
+  out.append(static_cast<char>(c & 0xff));
+  return out;
+}
+
 } // namespace
 
 int
@@ -298,6 +333,117 @@ main()
     byUser.start(pattern(10, 1), false);
     check(CANCEL == byUser.cancel(), "cancel() sends CAN");
     check(byUser.feed("C").isEmpty(), "Nothing is sent after a cancel");
+  }
+
+  // ---------------------------------------------------------------- YMODEM
+
+  // Batch loopback: empty file, sizes around block boundaries, UTF-8 name
+  {
+    QList<CXmodemFile> files;
+    const int sizes[] = { 0, 1, 128, 1024, 1025, 5000, 70000 };
+    for (const int size : sizes) {
+      CXmodemFile file;
+      file.name = QString("file-%1.bin").arg(size);
+      file.data = pattern(size, size + 3);
+      files.append(file);
+    }
+    files[1].name = QString::fromUtf8("r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.txt");
+    CXmodemSender tx;
+    X rx;
+    const QList<CXmodemFile> got = loopbackYmodem(tx, rx, files);
+    check((CXmodemSender::State::Done == tx.state()) && (X::State::Done == rx.state()), "YMODEM batch finishes");
+    check(got.size() == files.size(), "YMODEM: every file of the batch is received");
+    bool same = (got.size() == files.size());
+    for (int i = 0; same && (i < got.size()); i++) {
+      same = (got.at(i).name == files.at(i).name) && (got.at(i).data == files.at(i).data) &&
+             (got.at(i).size == files.at(i).data.size());
+    }
+    check(same, "YMODEM: names and data are received exactly (padding cut off)");
+  }
+
+  // Receiver: block 0 as sb sends it, duplicate block 0, end of batch
+  {
+    X rx;
+    check(QByteArray(1, 'C') == rx.start(true), "YMODEM start asks for CRC");
+    QByteArray info("data.bin");
+    info.append('\0');
+    info.append("200 14712734055 100644 0 1 200");
+    check((ACK + QByteArray(1, 'C')) == rx.feed(headerBlock(info)), "Block 0 is ACKed, then 'C' asks for data");
+    check(("data.bin" == rx.current().name) && (200 == rx.current().size), "Name and size from block 0");
+    check((ACK + QByteArray(1, 'C')) == rx.feed(headerBlock(info)), "A repeated block 0 is answered again");
+    check(ACK == rx.feed(block(1, pattern(128, 1), true)), "Data block 1");
+    check(ACK == rx.feed(block(2, pattern(72, 2), true)), "Data block 2");
+    check((ACK + QByteArray(1, 'C')) == rx.feed(QByteArray(1, X::EOT)), "EOT is ACKed, then 'C' asks for the next file");
+    const QList<CXmodemFile> files = rx.takeFiles();
+    check((1 == files.size()) && (200 == files.value(0).data.size()) &&
+            (files.value(0).data == pattern(128, 1) + pattern(72, 2)),
+          "The file is cut to the size from block 0");
+    check(rx.takeFiles().isEmpty(), "takeFiles() empties the list");
+    check(ACK == rx.feed(headerBlock(QByteArray())), "An empty block 0 is ACKed");
+    check(X::State::Done == rx.state(), "An empty block 0 ends the batch");
+  }
+
+  // Receiver: block 0 in a 1K block, no size; data block where block 0 belongs
+  {
+    X rx;
+    rx.start(true);
+    rx.feed(headerBlock(QByteArray("nosize.txt"), true));
+    check(-1 == rx.current().size, "No size in block 0: size unknown");
+    rx.feed(block(1, "hello", true));
+    rx.feed(QByteArray(1, X::EOT));
+    check(128 == rx.takeFiles().value(0).data.size(), "Without a size the padding is kept");
+
+    X wrong;
+    wrong.start(true);
+    check(CANCEL == wrong.feed(block(1, "x", true)), "A data block instead of block 0 cancels");
+  }
+
+  // YMODEM is always CRC: no checksum fallback, NAK does not start the sender
+  {
+    X rx;
+    rx.start(true);
+    bool allC = true;
+    for (int i = 0; i < 10; i++) {
+      allC = allC && (QByteArray(1, 'C') == rx.tick(X::START_INTERVAL_MS));
+    }
+    check(allC && rx.crcMode(), "The YMODEM receiver keeps asking for CRC");
+
+    CXmodemSender tx;
+    CXmodemFile file;
+    file.name = "a";
+    file.data = "abc";
+    tx.startYmodem({ file });
+    check(tx.feed(NAK).isEmpty(), "A NAK does not start a YMODEM send");
+    const QByteArray b0 = tx.feed("C");
+    check((133 == b0.size()) && (0 == b0.at(1)) && b0.mid(3).startsWith(QByteArray("a\0" "3\0", 4)),
+          "Block 0 holds the name and the size");
+    check(b0 == tx.feed(NAK), "Block 0 is sent again after a NAK");
+    check(tx.feed(ACK + QByteArray(1, 'C')).startsWith(QByteArray(1, X::SOH) + char(1)),
+          "ACK and 'C' in one read: data block 1 follows");
+    check(QByteArray(1, X::EOT) == tx.feed(ACK), "EOT after the data");
+    check(QByteArray(1, X::EOT) == tx.feed(NAK), "EOT again after a NAK (as rb does)");
+    const QByteArray end = tx.feed(ACK + QByteArray(1, 'C'));
+    check((133 == end.size()) && (0 == end.at(1)) && (QByteArray(128, '\0') == end.mid(3, 128)),
+          "An empty block 0 ends the batch");
+    check(tx.feed(ACK).isEmpty() && (CXmodemSender::State::Done == tx.state()), "Done when the end is ACKed");
+
+    // The receiver exits without ACKing the end of the batch
+    CXmodemSender lost;
+    lost.startYmodem({ file });
+    lost.feed("C");
+    lost.feed(ACK + QByteArray(1, 'C'));
+    lost.feed(ACK);
+    lost.feed(ACK + QByteArray(1, 'C'));
+    check(lost.tick(CXmodemSender::END_TIMEOUT_MS - 1).isEmpty() && lost.isActive(),
+          "Waits for the ACK of the end of the batch");
+    check(lost.tick(1).isEmpty() && (CXmodemSender::State::Done == lost.state()),
+          "Done when the end of the batch is not answered");
+
+    // A file block that is not answered is still sent again
+    CXmodemSender slow;
+    slow.startYmodem({ file });
+    const QByteArray header = slow.feed("C");
+    check(header == slow.tick(CXmodemSender::REPLY_TIMEOUT_MS), "Block 0 of a file is sent again after a timeout");
   }
 
   if (failures) {

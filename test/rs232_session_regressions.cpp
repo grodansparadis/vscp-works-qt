@@ -7,6 +7,7 @@
 #include "../src/cfrmrs232session.cpp"
 
 #include <QApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -83,6 +84,20 @@ statusContains(QWidget* window, const QString& text)
     }
   }
   return false;
+}
+
+/*!
+  Start an lrzsz tool (sx, rx, sb, rb) on the test side of the serial port
+  pair. It runs behind socat with pipes as stdin and stdout, not on the
+  pseudo terminal itself: lrzsz flushes its terminal when it exits, and on a
+  pseudo terminal that throws away its last answer (an ACK) before the
+  window has read it. (On a real serial port the ACK has left by then.)
+  The command must not hold spaces, ':' or ',' in its arguments.
+*/
+void
+startLrzsz(QProcess& process, const QString& socat, const QString& port, const QString& command)
+{
+  process.start(socat, { QString("FILE:%1,raw,echo=0").arg(port), QString("EXEC:%1").arg(command) });
 }
 
 /// Fill in the next file dialog with path and accept it (tries until it closes)
@@ -210,10 +225,7 @@ main(int argc, char* argv[])
         check(receive->isChecked(), "Receive file is on while receiving");
 
         QProcess sender;
-        sender.start("sh",
-                     { "-c",
-                       QString("exec '%1' %2 '%3' <'%4' >'%4'")
-                         .arg(sx, big ? "-k" : "", source.fileName(), peerSide) });
+        startLrzsz(sender, socat, peerSide, QString("%1 %2 %3").arg(sx, big ? "-k" : "", source.fileName()));
         // The window answers in the event loop, so do not block it
         check(waitFor([&]() { return QProcess::NotRunning == sender.state(); }, 20000) &&
                 (0 == sender.exitCode()),
@@ -272,9 +284,7 @@ main(int argc, char* argv[])
 
         QProcess receiver;
         receiver.setWorkingDirectory(dir.path());
-        receiver.start("sh",
-                       { "-c",
-                         QString("exec '%1' -q %2 '%3' <'%4' >'%4'").arg(rx, mode.rxOptions, targetName, peerSide) });
+        startLrzsz(receiver, socat, peerSide, QString("%1 -q %2 %3").arg(rx, mode.rxOptions, targetName));
         check(waitFor([&]() { return QProcess::NotRunning == receiver.state(); }, 30000) &&
                 (0 == receiver.exitCode()),
               mode.name);
@@ -298,6 +308,96 @@ main(int argc, char* argv[])
         check(statusContains(&window, "File sent"), "The status line says the file was sent");
       }
       check(peer.open(QIODevice::ReadWrite), "The test side opens again after XMODEM send");
+    }
+
+    // YMODEM receive from sb and send to rb (lrzsz), when they are installed
+    const QString sb = QStandardPaths::findExecutable("sb");
+    const QString rb = QStandardPaths::findExecutable("rb");
+    QAction* receiveYmodem = action(&window, "Receive files with YMODEM...");
+    QAction* sendYmodem    = action(&window, "Send files with YMODEM...");
+    check((nullptr != receiveYmodem) && (nullptr != sendYmodem), "The YMODEM actions exist");
+    if (!sb.isEmpty() && !rb.isEmpty() && (nullptr != receiveYmodem) && (nullptr != sendYmodem) &&
+        (nullptr != receive) && (nullptr != sendFile)) {
+      peer.close(); // sb and rb talk to the device side now
+
+      // Two files that do not fill their last block
+      QDir base(dir.path());
+      base.mkpath("ysrc");
+      base.mkpath("yrecv");
+      base.mkpath("yrb");
+      const QString srcDir  = dir.filePath("ysrc");
+      const QString recvDir = dir.filePath("yrecv");
+      const QString rbDir   = dir.filePath("yrb");
+      QByteArray first, second;
+      for (int i = 0; i < 3000; i++) {
+        first.append(static_cast<char>((i * 31 + 1) & 0xff));
+      }
+      for (int i = 0; i < 777; i++) {
+        second.append(static_cast<char>((i * 17 + 9) & 0xff));
+      }
+      const struct
+      {
+        const char* name;
+        QByteArray data;
+      } files[] = { { "first.bin", first }, { "second.txt", second } };
+      for (const auto& f : files) {
+        QFile out(QDir(srcDir).filePath(f.name));
+        out.open(QIODevice::WriteOnly);
+        out.write(f.data);
+      }
+      // A file with the name of the first one is already there: it must be kept
+      {
+        QFile existing(QDir(recvDir).filePath("first.bin"));
+        existing.open(QIODevice::WriteOnly);
+        existing.write("keep me");
+      }
+
+      // Receive from sb
+      answerFileDialog(recvDir);
+      receiveYmodem->trigger();
+      check(receive->isChecked(), "Receive file is on while receiving with YMODEM");
+      QProcess sender;
+      sender.setWorkingDirectory(srcDir);
+      startLrzsz(sender, socat, peerSide, QString("%1 -q first.bin second.txt").arg(sb));
+      check(waitFor([&]() { return QProcess::NotRunning == sender.state(); }, 30000) && (0 == sender.exitCode()),
+            "sb sends two files");
+      if ((QProcess::NotRunning != sender.state()) || (0 != sender.exitCode())) {
+        std::fprintf(stderr, "sb: %s\n", sender.readAllStandardError().constData());
+        sender.kill();
+        sender.waitForFinished(1000);
+      }
+      check(waitFor([&]() { return !receive->isChecked(); }, 5000), "The YMODEM receive ends");
+      auto readAll = [](const QString& path) {
+        QFile in(path);
+        in.open(QIODevice::ReadOnly);
+        return in.readAll();
+      };
+      check("keep me" == readAll(QDir(recvDir).filePath("first.bin")), "An existing file is not overwritten");
+      check(first == readAll(QDir(recvDir).filePath("first (1).bin")), "YMODEM: the first file is received exactly");
+      check(second == readAll(QDir(recvDir).filePath("second.txt")), "YMODEM: the second file is received exactly");
+      check(statusContains(&window, "Received 2 file(s) with YMODEM"), "The status line lists the received files");
+
+      // Send to rb
+      answerFileDialog(QString("\"%1\" \"%2\"")
+                         .arg(QDir(srcDir).filePath("first.bin"), QDir(srcDir).filePath("second.txt")));
+      sendYmodem->trigger();
+      check(sendFile->isChecked(), "Send file is on while sending with YMODEM");
+      QProcess receiver;
+      receiver.setWorkingDirectory(rbDir);
+      startLrzsz(receiver, socat, peerSide, QString("%1 -q").arg(rb));
+      check(waitFor([&]() { return QProcess::NotRunning == receiver.state(); }, 30000) && (0 == receiver.exitCode()),
+            "rb receives two files");
+      if ((QProcess::NotRunning != receiver.state()) || (0 != receiver.exitCode())) {
+        std::fprintf(stderr, "rb: %s\n", receiver.readAllStandardError().constData());
+        receiver.kill();
+        receiver.waitForFinished(1000);
+      }
+      check(waitFor([&]() { return !sendFile->isChecked(); }, 5000), "The YMODEM send ends");
+      check(first == readAll(QDir(rbDir).filePath("first.bin")), "YMODEM send: rb got the first file exactly");
+      check(second == readAll(QDir(rbDir).filePath("second.txt")), "YMODEM send: rb got the second file exactly");
+      check(statusContains(&window, "Sent 2 file(s) with YMODEM"), "The status line says the files were sent");
+
+      check(peer.open(QIODevice::ReadWrite), "The test side opens again after YMODEM");
     }
 
     // The device goes away

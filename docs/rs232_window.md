@@ -45,17 +45,17 @@ The toolbar works like the toolbars in the other windows: flat buttons that ligh
 | DTR, RTS | Set or clear the modem control lines. Both are set when the port opens; RTS is controlled by the port when hardware flow control is used. |
 | Break | Send a break (250 ms). |
 | Capture | Save everything received to a file. The raw bytes are appended to the file you choose. Click again to stop. |
-| Send file | Click to send a file as it is, without a transfer protocol (up to 64 MB). The arrow next to it also offers **Send file with XMODEM...** and **Send file with XMODEM-1K...**, see [Sending a file](#sending-a-file-xmodem). The progress is shown in the status line; click again to stop. |
-| Receive file | Receive a file with XMODEM, see [Receiving a file](#receiving-a-file-xmodem). Click again to stop. |
+| Send file | Click to send a file as it is, without a transfer protocol (up to 64 MB). The arrow next to it also offers **Send file with XMODEM...**, **Send file with XMODEM-1K...** and **Send files with YMODEM...**, see [Sending files](#sending-files-xmodem-and-ymodem). The progress is shown in the status line; click again to stop. |
+| Receive file | Click to receive a file with XMODEM. The arrow next to it also offers **Receive files with YMODEM...**. See [Receiving files](#receiving-files-xmodem-and-ymodem). Click again to stop. |
 | Settings (gear) | Change the port and terminal settings for this window. Edit the connection to keep them. |
 | Dark theme / Light theme | Switch the window between the dark and light theme. The choice is remembered for the connection, and the default for new connections is set in the main settings. |
 | Help (i) | This page (F1). |
 
 The Echo, Hex, Add LF and Add CR buttons change this window only. Their defaults come from the connection.
 
-## Sending a file (XMODEM)
+## Sending files (XMODEM and YMODEM)
 
-Use the arrow next to **Send file** and select **Send file with XMODEM...** or **Send file with XMODEM-1K...**, choose the file, and then start the receiver on the device (for example `rx file` on a Linux device, or the "receive XMODEM" command of a bootloader). The window waits up to a minute for the receiver to start.
+Use the arrow next to **Send file** and select **Send file with XMODEM...**, **Send file with XMODEM-1K...** or **Send files with YMODEM...**, choose the file (or files, for YMODEM), and then start the receiver on the device (for example `rx file` or `rb` on a Linux device, or the "receive XMODEM/YMODEM" command of a bootloader). The window waits up to a minute for the receiver to start.
 
 - The receiver chooses CRC (it sends `C`) or the old 8 bit checksum (it sends NAK); both work.
 - **XMODEM-1K** sends 1024 byte blocks, which is faster. They are only used when the receiver asked for CRC, and the end of the file goes in 128 byte blocks. Use plain **XMODEM** for receivers that do not know 1K blocks.
@@ -64,7 +64,9 @@ Use the arrow next to **Send file** and select **Send file with XMODEM...** or *
 - While the file is sent, what the device sends is not shown or captured, and what you type is not sent. Click **Send file** to stop.
 - Files of up to 64 MB can be sent.
 
-## Receiving a file (XMODEM)
+**YMODEM** sends one or more files in one go, with their names and sizes, so the receiver saves each file under its own name and with its exact size (no padding). It always uses CRC and 1024 byte blocks. Only the file name is sent, not the folder. The status line shows which file is being sent (for example `file 2 of 3`). After the last file the window tells the receiver that the batch is over; if the receiver does not answer that within 2 seconds the transfer still counts as done, because every file was acknowledged already.
+
+## Receiving files (XMODEM and YMODEM)
 
 **Receive file** receives a file from the device with XMODEM. Press it, choose where to save the file, and then start the sender on the device (for example `sx file` on a Linux device, or the "send XMODEM" command of a bootloader or data logger). The order does not matter: the window asks the sender to start every 3 seconds for a minute.
 
@@ -75,6 +77,13 @@ Use the arrow next to **Send file** and select **Send file with XMODEM...** or *
 - Files of up to 64 MB can be received.
 
 XMODEM has no file length, so the last block is padded to 128 or 1024 bytes, usually with 0x1A (Ctrl+Z). The padding is kept in the saved file, as `rx` and minicom do.
+
+**Receive files with YMODEM...** (the arrow next to **Receive file**) receives one or more files with YMODEM (for example from `sb file1 file2`). Choose the folder to save them in; the sender gives the names.
+
+- Each file is saved under the name the sender gave, without any folders in it, as soon as it is complete. A file that is already there is not overwritten: the new one gets ` (1)`, ` (2)` ... added to its name.
+- Files are cut to the size the sender gave, so there is no padding.
+- YMODEM always uses CRC; 128 and 1024 byte blocks both work.
+- The status line shows the file being received and how much of it has arrived, and at the end the names of the files that were saved. If the transfer fails, the files that were complete before it failed are kept.
 
 ## Status line
 

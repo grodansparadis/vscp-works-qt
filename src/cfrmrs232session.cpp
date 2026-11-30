@@ -42,6 +42,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QDir>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -341,11 +342,16 @@ CFrmRs232Session::setupUi(void)
   sendMenu->addAction(tr("Send file as it is (raw)..."), this, &CFrmRs232Session::toggleSendFile);
   sendMenu->addAction(tr("Send file with XMODEM..."), this, [this]() { sendFileXmodem(false); });
   sendMenu->addAction(tr("Send file with XMODEM-1K..."), this, [this]() { sendFileXmodem(true); });
+  sendMenu->addAction(tr("Send files with YMODEM..."), this, &CFrmRs232Session::sendFilesYmodem);
   m_actSendFile->setMenu(sendMenu);
   m_actReceiveFile = toolbar->addAction(QIcon(":/page_down.png"), tr("Receive file"));
   m_actReceiveFile->setCheckable(true);
-  m_actReceiveFile->setToolTip(tr("Receive a file with XMODEM (checksum, CRC or 1K). "
-                                  "Start the sender on the device. Click again to stop."));
+  m_actReceiveFile->setToolTip(tr("Receive a file with XMODEM (checksum, CRC or 1K); the arrow also "
+                                  "receives with YMODEM. Start the sender on the device. Click again to stop."));
+  QMenu* receiveMenu = new QMenu(this);
+  receiveMenu->addAction(tr("Receive file with XMODEM..."), this, [this]() { receiveFile(false); });
+  receiveMenu->addAction(tr("Receive files with YMODEM..."), this, [this]() { receiveFile(true); });
+  m_actReceiveFile->setMenu(receiveMenu);
   toolbar->addSeparator();
 
   QAction* actSettings = toolbar->addAction(QIcon(":/images/gear_850666.png"), tr("Settings"));
@@ -362,9 +368,11 @@ CFrmRs232Session::setupUi(void)
   actHelp->setShortcut(QKeySequence(Qt::Key_F1));
   actHelp->setShortcutContext(Qt::WindowShortcut);
 
-  // Click sends raw (or stops), the arrow chooses the protocol
-  if (QToolButton* button = qobject_cast<QToolButton*>(toolbar->widgetForAction(m_actSendFile))) {
-    button->setPopupMode(QToolButton::MenuButtonPopup);
+  // Click sends raw or receives with XMODEM (or stops), the arrow chooses the protocol
+  for (QAction* act : { m_actSendFile, m_actReceiveFile }) {
+    if (QToolButton* button = qobject_cast<QToolButton*>(toolbar->widgetForAction(act))) {
+      button->setPopupMode(QToolButton::MenuButtonPopup);
+    }
   }
 
   // Well known icons: no text, so the toolbar fits
@@ -638,6 +646,7 @@ CFrmRs232Session::readData(void)
   if (m_xmodem.isActive()) {
     // XMODEM blocks are not shown or captured
     writePort(m_xmodem.feed(data));
+    saveYmodemFiles();
     if (m_xmodem.isActive()) {
       updateStatus();
     }
@@ -861,8 +870,18 @@ CFrmRs232Session::updateStatus(void)
   if (m_sendTimer.isActive()) {
     count = tr("Sending %1%  ").arg(m_sendData.isEmpty() ? 100 : (100 * m_sendPos / m_sendData.size())) + count;
   }
-  if (CXmodemSender::State::Waiting == m_xmodemSend.state()) {
-    count = tr("Waiting for the XMODEM receiver  ") + count;
+  const QString sendProtocol = m_xmodemSend.ymodem() ? QString("YMODEM") : QString("XMODEM");
+  if ((CXmodemSender::State::Waiting == m_xmodemSend.state()) && (0 == m_xmodemSend.sent()) &&
+      (0 == m_xmodemSend.fileIndex())) {
+    count = tr("Waiting for the %1 receiver  ").arg(sendProtocol) + count;
+  }
+  else if (m_xmodemSend.isActive() && m_xmodemSend.ymodem()) {
+    count = tr("Sending %1 %2% (file %3 of %4, YMODEM)  ")
+              .arg(m_xmodemSend.fileName())
+              .arg((0 == m_xmodemSend.size()) ? 100 : (100 * m_xmodemSend.sent() / m_xmodemSend.size()))
+              .arg(std::min(m_xmodemSend.fileIndex() + 1, m_xmodemSend.fileCount()))
+              .arg(m_xmodemSend.fileCount()) +
+            count;
   }
   else if (m_xmodemSend.isActive()) {
     count = tr("Sending %1% (XMODEM%2)  ")
@@ -870,8 +889,20 @@ CFrmRs232Session::updateStatus(void)
               .arg(m_xmodemSend.crcMode() ? (m_xmodemSend.use1k() ? "-1K" : "-CRC") : "") +
             count;
   }
-  if (CXmodemReceiver::State::Starting == m_xmodem.state()) {
-    count = tr("Waiting for the XMODEM sender  ") + count;
+  if ((CXmodemReceiver::State::Starting == m_xmodem.state()) && m_receivedNames.isEmpty()) {
+    count = tr("Waiting for the %1 sender  ").arg(m_xmodem.ymodem() ? "YMODEM" : "XMODEM") + count;
+  }
+  else if ((CXmodemReceiver::State::Starting == m_xmodem.state()) && m_xmodem.ymodem()) {
+    count = tr("Waiting for the next file (YMODEM)  ") + count;
+  }
+  else if (m_xmodem.isActive() && m_xmodem.ymodem()) {
+    const CXmodemFile& file = m_xmodem.current();
+    count = ((file.size >= 0) ? tr("Receiving %1 %2 of %3 bytes (YMODEM)  ")
+                                  .arg(file.name)
+                                  .arg(std::min<qint64>(file.data.size(), file.size))
+                                  .arg(file.size)
+                              : tr("Receiving %1 %2 bytes (YMODEM)  ").arg(file.name).arg(file.data.size())) +
+            count;
   }
   else if (CXmodemReceiver::State::Receiving == m_xmodem.state()) {
     count = tr("Receiving %1 bytes (XMODEM%2)  ")
@@ -1053,13 +1084,59 @@ CFrmRs232Session::sendFileXmodem(bool use1k)
 }
 
 void
+CFrmRs232Session::sendFilesYmodem(void)
+{
+  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
+    return;
+  }
+  const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Send files with YMODEM"));
+  if (paths.isEmpty()) {
+    return;
+  }
+  QList<CXmodemFile> files;
+  for (const QString& path : paths) {
+    QFile file(path);
+    if (file.size() > MAX_SEND_FILE) {
+      explorerstyle::setBadge(m_labelState,
+                              explorerstyle::State::Error,
+                              tr("%1 is larger than 64 MB").arg(QFileInfo(path).fileName()));
+      return;
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+      explorerstyle::setBadge(m_labelState,
+                              explorerstyle::State::Error,
+                              tr("Cannot open %1: %2").arg(path, file.errorString()));
+      return;
+    }
+    CXmodemFile item;
+    item.name = QFileInfo(path).fileName(); // The receiver gets the name without the path
+    item.data = file.readAll();
+    files.append(item);
+  }
+  // The file dialog may have taken a while
+  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
+    return;
+  }
+  m_xmodemSend.startYmodem(files);
+  {
+    QSignalBlocker block(m_actSendFile);
+    m_actSendFile->setChecked(true);
+  }
+  m_xmodemTimer.start();
+  updateStatus();
+  m_view->setFocus();
+}
+
+void
 CFrmRs232Session::finishSendXmodem(void)
 {
   m_xmodemTimer.stop();
   QString message;
   switch (m_xmodemSend.state()) {
     case CXmodemSender::State::Done:
-      message = tr("File sent: %1 (%2 bytes, XMODEM)").arg(m_xmodemSendName).arg(m_xmodemSend.size());
+      message = m_xmodemSend.ymodem()
+                  ? tr("Sent %1 file(s) with YMODEM (%2 bytes)").arg(m_xmodemSend.fileCount()).arg(m_xmodemSend.totalSize())
+                  : tr("File sent: %1 (%2 bytes, XMODEM)").arg(m_xmodemSendName).arg(m_xmodemSend.size());
       break;
     case CXmodemSender::State::Failed:
       message = tr("File transfer failed: %1").arg(m_xmodemSend.error());
@@ -1104,26 +1181,56 @@ CFrmRs232Session::toggleReceiveFile(void)
     finishReceiveFile();
     return;
   }
+  receiveFile(false);
+}
 
+void
+CFrmRs232Session::receiveFile(bool ymodem)
+{
   QSignalBlocker block(m_actReceiveFile);
   m_actReceiveFile->setChecked(false);
+  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
+    return;
+  }
+  if (ymodem) {
+    // YMODEM sends the file names: ask for a folder
+    const QString dir = QFileDialog::getExistingDirectory(this, tr("Receive files with YMODEM into"));
+    if (dir.isEmpty()) {
+      return;
+    }
+    const QFileInfo info(dir);
+    if (!info.isDir() || !info.isWritable()) {
+      explorerstyle::setBadge(m_labelState, explorerstyle::State::Error, tr("Cannot write to %1").arg(dir));
+      return;
+    }
+    m_receiveDir = dir;
+    m_receivedNames.clear();
+    m_receiveErrors.clear();
+  }
+  else {
+    const QString path = QFileDialog::getSaveFileName(this, tr("Receive file (XMODEM)"));
+    if (path.isEmpty()) {
+      return;
+    }
+    // Opened now so a file that cannot be written is found before the transfer
+    m_receiveFile.setFileName(path);
+    if (!m_receiveFile.open(QIODevice::WriteOnly)) {
+      explorerstyle::setBadge(m_labelState,
+                              explorerstyle::State::Error,
+                              tr("Cannot open %1: %2").arg(path, m_receiveFile.errorString()));
+      return;
+    }
+  }
+  // The file dialog may have taken a while
   if (!m_port.isOpen() || isSending()) {
-    return;
-  }
-  const QString path = QFileDialog::getSaveFileName(this, tr("Receive file (XMODEM)"));
-  if (path.isEmpty()) {
-    return;
-  }
-  // Opened now so a file that cannot be written is found before the transfer
-  m_receiveFile.setFileName(path);
-  if (!m_receiveFile.open(QIODevice::WriteOnly)) {
-    explorerstyle::setBadge(m_labelState,
-                            explorerstyle::State::Error,
-                            tr("Cannot open %1: %2").arg(path, m_receiveFile.errorString()));
+    if (m_receiveFile.isOpen()) {
+      m_receiveFile.cancelWriting();
+      m_receiveFile.commit(); // Closes it without writing
+    }
     return;
   }
   m_actReceiveFile->setChecked(true);
-  writePort(m_xmodem.start());
+  writePort(m_xmodem.start(ymodem));
   m_xmodemTimer.start();
   updateStatus();
   m_view->setFocus();
@@ -1143,6 +1250,7 @@ CFrmRs232Session::xmodemTick(void)
     return;
   }
   writePort(m_xmodem.tick(XMODEM_TICK_MS));
+  saveYmodemFiles();
   if (m_xmodem.isActive()) {
     updateStatus();
   }
@@ -1155,8 +1263,41 @@ void
 CFrmRs232Session::finishReceiveFile(void)
 {
   m_xmodemTimer.stop();
-  const QString name = QFileInfo(m_receiveFile.fileName()).fileName();
   QString message;
+  if (m_xmodem.ymodem()) {
+    saveYmodemFiles();
+    const QString saved = m_receivedNames.isEmpty()
+                            ? QString()
+                            : tr(" (%1 file(s) saved in %2: %3)")
+                                .arg(m_receivedNames.size())
+                                .arg(QDir::toNativeSeparators(m_receiveDir), m_receivedNames.join(", "));
+    switch (m_xmodem.state()) {
+      case CXmodemReceiver::State::Done:
+        message = tr("Received %1 file(s) with YMODEM in %2: %3")
+                    .arg(m_receivedNames.size())
+                    .arg(QDir::toNativeSeparators(m_receiveDir), m_receivedNames.join(", "));
+        break;
+      case CXmodemReceiver::State::Failed:
+        message = tr("File transfer failed: %1").arg(m_xmodem.error()) + saved;
+        break;
+      default:
+        message = tr("File transfer stopped") + saved;
+        break;
+    }
+    if (!m_receiveErrors.isEmpty()) {
+      message += "  " + m_receiveErrors.join("  ");
+    }
+    m_xmodem.reset();
+    {
+      QSignalBlocker block(m_actReceiveFile);
+      m_actReceiveFile->setChecked(false);
+    }
+    updateStatus();
+    m_labelCount->setText(message + "  " + m_labelCount->text());
+    return;
+  }
+
+  const QString name = QFileInfo(m_receiveFile.fileName()).fileName();
   switch (m_xmodem.state()) {
     case CXmodemReceiver::State::Done:
       m_receiveFile.write(m_xmodem.data());
@@ -1186,6 +1327,41 @@ CFrmRs232Session::finishReceiveFile(void)
   }
   updateStatus();
   m_labelCount->setText(message + "  " + m_labelCount->text());
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// saveYmodemFiles
+//
+// Save the files a YMODEM receive has finished, in m_receiveDir. The sender
+// names them: only the name is used (no folders), and an existing file is
+// not overwritten ("name (1).ext" is used instead).
+
+void
+CFrmRs232Session::saveYmodemFiles(void)
+{
+  if (!m_xmodem.ymodem()) {
+    return;
+  }
+  const QDir dir(m_receiveDir);
+  for (const CXmodemFile& file : m_xmodem.takeFiles()) {
+    QString name = QFileInfo(QString(file.name).replace('\\', '/')).fileName();
+    if (name.isEmpty() || ("." == name) || (".." == name)) {
+      name = "received.bin";
+    }
+    QString path = dir.filePath(name);
+    for (int i = 1; QFileInfo::exists(path); i++) {
+      const QFileInfo info(name);
+      const QString suffix = info.completeSuffix().isEmpty() ? QString() : "." + info.completeSuffix();
+      path                 = dir.filePath(QString("%1 (%2)%3").arg(info.baseName()).arg(i).arg(suffix));
+    }
+    QSaveFile out(path);
+    if (out.open(QIODevice::WriteOnly) && (out.write(file.data) == file.data.size()) && out.commit()) {
+      m_receivedNames.append(QFileInfo(path).fileName());
+    }
+    else {
+      m_receiveErrors.append(tr("Cannot save %1: %2").arg(name, out.errorString()));
+    }
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////

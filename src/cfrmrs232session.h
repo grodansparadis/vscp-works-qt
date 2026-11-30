@@ -108,7 +108,9 @@ private slots:
   void toggleSendFile(void);
   void sendFileChunk(void);
   void sendFileXmodem(bool use1k);
+  void sendFilesYmodem(void);
   void toggleReceiveFile(void);
+  void receiveFile(bool ymodem);
   void xmodemTick(void);
   void portSettings(void);
   void toggleTheme(void);
@@ -126,6 +128,7 @@ private:
   void stopSendFile(const QString& message);
   void writePort(const QByteArray& data);
   void finishReceiveFile(void);
+  void saveYmodemFiles(void);
   void finishSendXmodem(void);
   bool readSendFile(const QString& title, QByteArray& data, QString* name = nullptr);
   bool isSending(void) const { return m_sendTimer.isActive() || m_xmodemSend.isActive(); }
@@ -160,6 +163,9 @@ private:
   CXmodemSender m_xmodemSend;
   QString m_xmodemSendName; ///< File name of an XMODEM send
   QSaveFile m_receiveFile; ///< Where an XMODEM receive is saved
+  QString m_receiveDir;     ///< Where the files of a YMODEM receive are saved
+  QStringList m_receivedNames; ///< Files saved by a YMODEM receive
+  QStringList m_receiveErrors; ///< Files of a YMODEM receive that could not be saved
 
   QFile m_capture;
   QByteArray m_sendData;

@@ -29,6 +29,16 @@
 
 #include <QCoreApplication>
 
+namespace {
+
+QString
+tr(const char* text)
+{
+  return QCoreApplication::translate("CXmodem", text);
+}
+
+} // namespace
+
 ///////////////////////////////////////////////////////////////////////////////
 // crc16
 //
@@ -47,7 +57,7 @@ CXmodemReceiver::crc16(const char* data, int size)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// reset / start / cancel
+// CXmodemReceiver: reset / start / cancel
 //
 
 void
@@ -55,8 +65,11 @@ CXmodemReceiver::reset(void)
 {
   m_state = State::Idle;
   m_buf.clear();
-  m_data.clear();
+  m_file = CXmodemFile();
+  m_files.clear();
   m_error.clear();
+  m_ymodem     = false;
+  m_header     = false;
   m_crc        = true;
   m_canSeen    = false;
   m_expected   = 1;
@@ -67,9 +80,12 @@ CXmodemReceiver::reset(void)
 }
 
 QByteArray
-CXmodemReceiver::start(void)
+CXmodemReceiver::start(bool ymodem)
 {
   reset();
+  m_ymodem     = ymodem;
+  m_header     = ymodem;
+  m_expected   = ymodem ? 0 : 1;
   m_state      = State::Starting;
   m_startTries = 1;
   return QByteArray(1, CRC);
@@ -86,8 +102,16 @@ CXmodemReceiver::cancel(void)
   return QByteArray(3, CAN);
 }
 
+QList<CXmodemFile>
+CXmodemReceiver::takeFiles(void)
+{
+  QList<CXmodemFile> files;
+  files.swap(m_files);
+  return files;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
-// fail / nak
+// fail / nak / nextFile
 //
 
 QByteArray
@@ -105,9 +129,63 @@ CXmodemReceiver::nak(void)
   m_buf.clear();
   m_idleMs = 0;
   if (++m_errors >= MAX_ERRORS) {
-    return fail(QCoreApplication::translate("CXmodemReceiver", "Too many errors in a row"));
+    return fail(tr("Too many errors in a row"));
   }
   return QByteArray(1, NAK);
+}
+
+/// YMODEM: ask for the header of the next file
+QByteArray
+CXmodemReceiver::nextFile(void)
+{
+  m_file       = CXmodemFile();
+  m_header     = true;
+  m_expected   = 0;
+  m_blocks     = 0;
+  m_errors     = 0;
+  m_state      = State::Starting;
+  m_startTries = 1;
+  m_idleMs     = 0;
+  return QByteArray(1, CRC);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// header
+//
+// YMODEM block 0: "name\0size mtime mode ...\0", or all zeros at the end
+
+QByteArray
+CXmodemReceiver::header(const char* payload, int size)
+{
+  const QByteArray block(payload, size);
+  const int nameEnd = block.indexOf('\0');
+  const QByteArray name = block.left((nameEnd < 0) ? size : nameEnd);
+  if (name.isEmpty()) {
+    m_state = State::Done; // End of the batch
+    return QByteArray(1, ACK);
+  }
+
+  m_file      = CXmodemFile();
+  m_file.name = QString::fromUtf8(name);
+  if (nameEnd >= 0) {
+    QByteArray info = block.mid(nameEnd + 1);
+    info            = info.left(info.indexOf('\0'));
+    bool ok         = false;
+    const qint64 n  = info.split(' ').value(0).toLongLong(&ok);
+    if (ok && (n >= 0)) {
+      m_file.size = n;
+    }
+  }
+  if (m_file.size > MAX_SIZE) {
+    return fail(tr("The file is larger than 64 MB"));
+  }
+
+  m_header   = false;
+  m_expected = 1;
+  m_blocks   = 0;
+  m_errors   = 0;
+  m_state    = State::Receiving;
+  return QByteArray(1, ACK) + QByteArray(1, CRC); // ACK, then ask for the data
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -138,12 +216,12 @@ CXmodemReceiver::tick(int ms)
       return QByteArray();
     }
     if (m_startTries >= START_TRIES) {
-      return fail(QCoreApplication::translate("CXmodemReceiver", "The sender did not start"));
+      return fail(tr("The sender did not start"));
     }
     m_startTries++;
     m_idleMs = 0;
-    if (m_startTries <= CRC_TRIES) {
-      return QByteArray(1, CRC);
+    if (m_ymodem || (m_startTries <= CRC_TRIES)) {
+      return QByteArray(1, CRC); // YMODEM is always CRC
     }
     m_crc = false; // The sender may only know the checksum
     return QByteArray(1, NAK);
@@ -157,7 +235,7 @@ CXmodemReceiver::tick(int ms)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// feed
+// feed / parse
 //
 
 QByteArray
@@ -184,7 +262,7 @@ CXmodemReceiver::parse(void)
       m_buf.remove(0, 1);
       if (m_canSeen) {
         m_state = State::Failed;
-        m_error = QCoreApplication::translate("CXmodemReceiver", "The sender cancelled the transfer");
+        m_error = tr("The sender cancelled the transfer");
         m_buf.clear();
         return reply;
       }
@@ -195,8 +273,19 @@ CXmodemReceiver::parse(void)
 
     if (EOT == c) {
       m_buf.clear();
-      m_state = State::Done;
       reply.append(ACK);
+      if (!m_ymodem) {
+        m_state = State::Done;
+        return reply;
+      }
+      if (!m_header) {
+        // The file is complete: cut the padding off with the size from block 0
+        if ((m_file.size >= 0) && (m_file.size <= m_file.data.size())) {
+          m_file.data.truncate(m_file.size);
+        }
+        m_files.append(m_file);
+        reply.append(nextFile());
+      }
       return reply;
     }
 
@@ -234,12 +323,30 @@ CXmodemReceiver::parse(void)
       continue;
     }
 
-    if (block == m_expected) {
-      if (m_data.size() + size > MAX_SIZE) {
-        reply.append(fail(QCoreApplication::translate("CXmodemReceiver", "The file is larger than 64 MB")));
+    // YMODEM block 0: file name and size
+    if (m_ymodem && m_header) {
+      if (0 != block) {
+        reply.append(fail(tr("Block %1 came when the file name (block 0) was expected").arg(block)));
         return reply;
       }
-      m_data.append(payload, size);
+      const QByteArray headerBlock(payload, size);
+      m_buf.remove(0, total);
+      reply.append(header(headerBlock.constData(), size));
+      continue;
+    }
+    if (m_ymodem && (0 == block) && (0 == m_blocks)) {
+      m_buf.remove(0, total); // Our answer to block 0 got lost: the sender repeats it
+      reply.append(ACK);
+      reply.append(CRC);
+      continue;
+    }
+
+    if (block == m_expected) {
+      if (m_file.data.size() + size > MAX_SIZE) {
+        reply.append(fail(tr("The file is larger than 64 MB")));
+        return reply;
+      }
+      m_file.data.append(payload, size);
       m_buf.remove(0, total);
       m_expected++;
       m_blocks++;
@@ -252,9 +359,7 @@ CXmodemReceiver::parse(void)
       reply.append(ACK);
     }
     else {
-      reply.append(fail(QCoreApplication::translate("CXmodemReceiver", "Block %1 came when %2 was expected")
-                          .arg(block)
-                          .arg(m_expected)));
+      reply.append(fail(tr("Block %1 came when %2 was expected").arg(block).arg(m_expected)));
       return reply;
     }
   }
@@ -270,7 +375,11 @@ CXmodemSender::reset(void)
 {
   m_state = State::Idle;
   m_data.clear();
+  m_files.clear();
   m_error.clear();
+  m_ymodem    = false;
+  m_header    = false;
+  m_fileIndex = 0;
   m_1k        = false;
   m_crc       = true;
   m_canSeen   = false;
@@ -288,6 +397,46 @@ CXmodemSender::start(const QByteArray& data, bool use1k)
   m_data  = data;
   m_1k    = use1k;
   m_state = State::Waiting;
+}
+
+void
+CXmodemSender::startYmodem(const QList<CXmodemFile>& files)
+{
+  reset();
+  m_ymodem = true;
+  m_files  = files;
+  m_1k     = true; // YMODEM uses 1K blocks
+  selectFile(0);
+  m_state = State::Waiting;
+}
+
+void
+CXmodemSender::selectFile(int index)
+{
+  m_fileIndex = index;
+  m_data      = (index < m_files.size()) ? m_files.at(index).data : QByteArray();
+  m_pos       = 0;
+  m_number    = 1;
+  m_header    = true;
+}
+
+QString
+CXmodemSender::fileName(void) const
+{
+  return (m_ymodem && (m_fileIndex < m_files.size())) ? m_files.at(m_fileIndex).name : QString();
+}
+
+qint64
+CXmodemSender::totalSize(void) const
+{
+  if (!m_ymodem) {
+    return m_data.size();
+  }
+  qint64 total = 0;
+  for (const CXmodemFile& file : m_files) {
+    total += file.data.size();
+  }
+  return total;
 }
 
 QByteArray
@@ -309,22 +458,18 @@ CXmodemSender::fail(const QString& error)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// block
+// Blocks
 //
-// The block at m_pos, as the receiver gets it
 
+/// A block as the receiver gets it; payload is padded to size
 QByteArray
-CXmodemSender::block(void)
+CXmodemSender::makeBlock(quint8 number, QByteArray payload, int size)
 {
-  m_blockSize        = (m_1k && m_crc && ((m_data.size() - m_pos) > 896)) ? 1024 : 128;
-  QByteArray payload = m_data.mid(m_pos, m_blockSize);
-  payload.append(QByteArray(m_blockSize - payload.size(), 0x1a)); // Padding
-
   QByteArray out;
-  out.reserve(m_blockSize + 5);
-  out.append((1024 == m_blockSize) ? CXmodemReceiver::STX : CXmodemReceiver::SOH);
-  out.append(static_cast<char>(m_number));
-  out.append(static_cast<char>(0xff - m_number));
+  out.reserve(size + 5);
+  out.append((1024 == size) ? CXmodemReceiver::STX : CXmodemReceiver::SOH);
+  out.append(static_cast<char>(number));
+  out.append(static_cast<char>(0xff - number));
   out.append(payload);
   if (m_crc) {
     const quint16 crc = CXmodemReceiver::crc16(payload.constData(), payload.size());
@@ -342,20 +487,46 @@ CXmodemSender::block(void)
   return out;
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// resend
-//
-// The block (or EOT) again, after a NAK or a timeout
+/// The data block at m_pos
+QByteArray
+CXmodemSender::block(void)
+{
+  m_blockSize        = (m_1k && m_crc && ((m_data.size() - m_pos) > 896)) ? 1024 : 128;
+  QByteArray payload = m_data.mid(m_pos, m_blockSize);
+  payload.append(QByteArray(m_blockSize - payload.size(), 0x1a)); // Padding
+  return makeBlock(m_number, payload, m_blockSize);
+}
 
+/// YMODEM block 0: "name\0size\0" of the current file, all zeros after the last
+QByteArray
+CXmodemSender::headerBlock(void)
+{
+  QByteArray payload;
+  if (m_fileIndex < m_files.size()) {
+    const CXmodemFile& file = m_files.at(m_fileIndex);
+    payload                 = file.name.toUtf8().left(1000);
+    payload.append('\0');
+    payload.append(QByteArray::number(file.data.size()));
+    payload.append('\0');
+  }
+  const int size = (payload.size() > 128) ? 1024 : 128;
+  payload.append(QByteArray(size - payload.size(), '\0'));
+  return makeBlock(0, payload, size);
+}
+
+/// The block (or EOT) again, after a NAK or a timeout
 QByteArray
 CXmodemSender::resend(void)
 {
   m_idleMs = 0;
   if (++m_errors >= MAX_ERRORS) {
-    return fail(QCoreApplication::translate("CXmodemSender", "Too many errors in a row"));
+    return fail(tr("Too many errors in a row"));
   }
   if (State::Ending == m_state) {
     return QByteArray(1, CXmodemReceiver::EOT);
+  }
+  if (m_ymodem && m_header) {
+    return headerBlock();
   }
   return block();
 }
@@ -373,8 +544,14 @@ CXmodemSender::tick(int ms)
   m_idleMs += ms;
   if (State::Waiting == m_state) {
     if (m_idleMs >= START_TIMEOUT_MS) {
-      return fail(QCoreApplication::translate("CXmodemSender", "The receiver did not start"));
+      return fail(tr("The receiver did not start"));
     }
+    return QByteArray();
+  }
+  // YMODEM: all files were ACKed; the receiver may be gone before its last ACK
+  if (m_ymodem && m_header && (State::Sending == m_state) && (m_fileIndex >= m_files.size()) &&
+      (m_idleMs >= END_TIMEOUT_MS)) {
+    m_state = State::Done;
     return QByteArray();
   }
   if (m_idleMs >= REPLY_TIMEOUT_MS) {
@@ -386,8 +563,11 @@ CXmodemSender::tick(int ms)
 ///////////////////////////////////////////////////////////////////////////////
 // feed
 //
-// One answer is acted on per call: what follows it in the same read was sent
-// before the receiver got our reply (repeated start requests, for example).
+// One answer that makes us send is acted on per call: what follows it in
+// the same read was sent before the receiver got our reply (repeated start
+// requests, for example). Answers that only change the state (YMODEM: ACK
+// of block 0 or of EOT) are followed by the 'C' that usually comes with
+// them.
 
 QByteArray
 CXmodemSender::feed(const QByteArray& data)
@@ -402,7 +582,7 @@ CXmodemSender::feed(const QByteArray& data)
     if (CXmodemReceiver::CAN == c) {
       if (m_canSeen) {
         m_state = State::Failed;
-        m_error = QCoreApplication::translate("CXmodemSender", "The receiver cancelled the transfer");
+        m_error = tr("The receiver cancelled the transfer");
         return QByteArray();
       }
       m_canSeen = true;
@@ -413,11 +593,23 @@ CXmodemSender::feed(const QByteArray& data)
     switch (m_state) {
 
       case State::Waiting:
-        if ((CXmodemReceiver::CRC != c) && (CXmodemReceiver::NAK != c)) {
-          continue; // Text from the device before it starts receiving
+        if (m_ymodem) {
+          if (CXmodemReceiver::CRC != c) {
+            continue; // YMODEM is always CRC; text or NAK before the start
+          }
+          m_errors = 0;
+          if (m_header) {
+            m_state = State::Sending;
+            return headerBlock();
+          }
         }
-        m_crc    = (CXmodemReceiver::CRC == c);
-        m_errors = 0;
+        else {
+          if ((CXmodemReceiver::CRC != c) && (CXmodemReceiver::NAK != c)) {
+            continue; // Text from the device before it starts receiving
+          }
+          m_crc    = (CXmodemReceiver::CRC == c);
+          m_errors = 0;
+        }
         if (m_data.isEmpty()) {
           m_state  = State::Ending;
           m_idleMs = 0;
@@ -428,9 +620,19 @@ CXmodemSender::feed(const QByteArray& data)
 
       case State::Sending:
         if (CXmodemReceiver::ACK == c) {
+          m_errors = 0;
+          if (m_ymodem && m_header) {
+            if (m_fileIndex >= m_files.size()) {
+              m_state = State::Done; // The end of the batch was ACKed
+              return QByteArray();
+            }
+            m_header = false;
+            m_state  = State::Waiting; // For the 'C' that asks for the data
+            m_idleMs = 0;
+            continue;
+          }
           m_pos += m_blockSize;
           m_number++;
-          m_errors = 0;
           if (m_pos >= m_data.size()) {
             m_pos    = m_data.size();
             m_state  = State::Ending;
@@ -446,6 +648,13 @@ CXmodemSender::feed(const QByteArray& data)
 
       case State::Ending:
         if (CXmodemReceiver::ACK == c) {
+          m_errors = 0;
+          if (m_ymodem) {
+            selectFile(m_fileIndex + 1); // Then block 0 of the next file, or the end
+            m_state  = State::Waiting;
+            m_idleMs = 0;
+            continue;
+          }
           m_state = State::Done;
           return QByteArray();
         }
