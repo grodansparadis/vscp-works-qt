@@ -77,6 +77,8 @@
 #include "cfrmrawcansession.h"
 #include "cfrmblesession.h"
 #include "cdlgconnsettingsble.h"
+#include "cdlgconnsettingsrs232.h"
+#include "cfrmrs232session.h"
 #include "cfrmsession.h"
 #include "cfrmmqttexplorer.h"
 #include "cfrmvscplinktest.h"
@@ -329,6 +331,9 @@ extractImportedConnection(json& conn, QString& err)
     else if ("ble" == normalized || "bluetooth" == normalized || "bluetooth le" == normalized) {
       conn["type"] = VSCPWORKS_CONNTYPE_BLE;
     }
+    else if ("rs232" == normalized || "rs-232" == normalized || "serial" == normalized) {
+      conn["type"] = VSCPWORKS_CONNTYPE_RS232;
+    }
     else {
       bool ok = false;
       const int numericType = type.toInt(&ok);
@@ -416,6 +421,25 @@ isBleConnection(const json* pconn)
 {
   return (nullptr != pconn) && pconn->contains("type") && (*pconn)["type"].is_number_integer() &&
          (VSCPWORKS_CONNTYPE_BLE == (*pconn)["type"].get<int>());
+}
+
+/// True for a raw RS-232 connection (a terminal window, no CVscpClient)
+bool
+isRs232Connection(const json* pconn)
+{
+  return (nullptr != pconn) && pconn->contains("type") && (*pconn)["type"].is_number_integer() &&
+         (VSCPWORKS_CONNTYPE_RS232 == (*pconn)["type"].get<int>());
+}
+
+/// Message for windows that need a VSCP connection
+QString
+notVscpConnectionMessage(const json* pconn)
+{
+  if (isRs232Connection(pconn)) {
+    return QObject::tr("This is not available for raw RS-232 connections. Use the RS-232 terminal window.");
+  }
+  return QObject::tr("This is not available for Bluetooth LE connections. "
+                     "Use the Bluetooth LE session window.");
 }
 
 template <typename DialogT, typename SaveFunc>
@@ -618,6 +642,15 @@ MainWindow::MainWindow()
   m_topitem_ble->setForeground(0, b);
   m_topitem_ble->setFont(0, font);
   m_connTreeTable->addTopLevelItem(m_topitem_ble);
+
+  // Raw RS-232
+  QStringList strlist_rs232(QString(tr("Raw RS-232 Connections")).split(','));
+  m_topitem_rs232 = new QTreeWidgetItem(strlist_rs232, VSCPWORKS_CONNTYPE_RS232);
+  m_topitem_rs232->setIcon(0, iconTest);
+  m_topitem_rs232->setToolTip(0, "Holds raw RS-232 (serial port) terminal connections.");
+  m_topitem_rs232->setForeground(0, b);
+  m_topitem_rs232->setFont(0, font);
+  m_connTreeTable->addTopLevelItem(m_topitem_rs232);
 
   // tcp/ip
   QStringList strlist_tcpip(QString(tr("TCP/IP Connections")).split(','));
@@ -965,6 +998,10 @@ MainWindow::addLoadedConnections(void)
       addChildItemToConnectionTree(m_topitem_ble, j);
       m_topitem_ble->sortChildren(0, Qt::AscendingOrder);
     }
+    else if (isRs232Connection(&j)) {
+      addChildItemToConnectionTree(m_topitem_rs232, j);
+      m_topitem_rs232->sortChildren(0, Qt::AscendingOrder);
+    }
     else if (j.contains("type") && j["type"].is_number()) {
 
       switch (
@@ -1104,6 +1141,9 @@ MainWindow::openConnectionSettingsDialog(CVscpClient::connType type)
       if (VSCPWORKS_CONNTYPE_BLE == static_cast<int>(type)) {
         newBleConnection();
       }
+      else if (VSCPWORKS_CONNTYPE_RS232 == static_cast<int>(type)) {
+        newRs232Connection();
+      }
       break;
   }
 }
@@ -1194,6 +1234,10 @@ MainWindow::editConnectionItem(void)
 
         case VSCPWORKS_CONNTYPE_BLE:
           editBleConnection(itemConn);
+          break;
+
+        case VSCPWORKS_CONNTYPE_RS232:
+          editRs232Connection(itemConn);
           break;
 
         default:
@@ -1294,6 +1338,10 @@ MainWindow::cloneConnectionItem(void)
 
         case VSCPWORKS_CONNTYPE_BLE:
           addChildItemToConnectionTree(m_topitem_ble, conn_copy);
+          break;
+
+        case VSCPWORKS_CONNTYPE_RS232:
+          addChildItemToConnectionTree(m_topitem_rs232, conn_copy);
           break;
 
         default:
@@ -1442,7 +1490,8 @@ MainWindow::importConnectionData(const QString& text)
   const int connType = conn["type"].get<int>();
   const bool bUsesSecrets =
     (connType != static_cast<int>(CVscpClient::connType::CANAL)) &&
-    (connType != static_cast<int>(CVscpClient::connType::SOCKETCAN)) && (connType != VSCPWORKS_CONNTYPE_BLE);
+    (connType != static_cast<int>(CVscpClient::connType::SOCKETCAN)) && (connType != VSCPWORKS_CONNTYPE_BLE) &&
+    (connType != VSCPWORKS_CONNTYPE_RS232);
   if (bUsesSecrets && !SecretStore::hasSecrets(conn)) {
     for (const char* field : { "password", "pwkeyfile" }) {
       if (!conn.contains(field)) {
@@ -1454,6 +1503,16 @@ MainWindow::importConnectionData(const QString& text)
                              tr("Passwords and keys are not included in exported connections.\n\n"
                                 "Enter them in the connection dialog that opens now."),
                              QMessageBox::Ok);
+  }
+
+  if (VSCPWORKS_CONNTYPE_RS232 == connType) {
+    if (executeConnectionDialog<CDlgConnSettingsRs232>(this, &conn, [this](json& imported) {
+          return saveNewConnection(imported, m_topitem_rs232);
+        })) {
+      statusBar()->showMessage(tr("Session data imported"), 2000);
+      return true;
+    }
+    return false;
   }
 
   if (VSCPWORKS_CONNTYPE_BLE == connType) {
@@ -1686,6 +1745,10 @@ MainWindow::onDoubleClicked(QTreeWidgetItem* item)
         newBleSession();
         break;
 
+      case VSCPWORKS_CONNTYPE_RS232:
+        newRs232Session();
+        break;
+
       default:
         break;
     }
@@ -1736,6 +1799,10 @@ MainWindow::onDoubleClicked(QTreeWidgetItem* item)
 
       case VSCPWORKS_CONNTYPE_BLE:
         newBleConnection();
+        break;
+
+      case VSCPWORKS_CONNTYPE_RS232:
+        newRs232Connection();
         break;
 
       default:
@@ -1848,6 +1915,12 @@ MainWindow::showConnectionContextMenu(const QPoint& pos)
                         SLOT(newBleConnection()));
         break;
 
+      case VSCPWORKS_CONNTYPE_RS232:
+        menu->addAction(QString(tr("Add new raw RS-232 connection...")),
+                        this,
+                        SLOT(newRs232Connection()));
+        break;
+
       default:
         menu->addAction(QString(tr("Add new connection...")),
                         this,
@@ -1865,6 +1938,17 @@ MainWindow::showConnectionContextMenu(const QPoint& pos)
     menu->addAction(QString(tr("Save session data to file")), this, SLOT(saveConnectionDataToFile()));
     menu->addSeparator();
     menu->addAction(QIcon(":/page.png"), QString(tr("Bluetooth LE session")), this, SLOT(newBleSession()));
+  }
+  else if (VSCPWORKS_CONNTYPE_RS232 == item->parent()->type()) {
+    // Raw RS-232: its own terminal window only (no VSCP client behind it)
+    menu->addAction(QString(tr("Add new raw RS-232 connection")), this, SLOT(newRs232Connection()));
+    menu->addAction(QString(tr("Edit this connection")), this, SLOT(editConnectionItem()));
+    menu->addAction(QString(tr("Remove this connection")), this, SLOT(removeConnectionItem()));
+    menu->addAction(QString(tr("Clone this connection")), this, SLOT(cloneConnectionItem()));
+    menu->addAction(QString(tr("Copy session data to clipboard")), this, SLOT(copyConnectionDataToClipboard()));
+    menu->addAction(QString(tr("Save session data to file")), this, SLOT(saveConnectionDataToFile()));
+    menu->addSeparator();
+    menu->addAction(QIcon(":/page.png"), QString(tr("RS-232 terminal")), this, SLOT(newRs232Session()));
   }
   else {
     switch (item->parent()->type()) {
@@ -2403,6 +2487,11 @@ MainWindow::createActions()
   newBleSessionAct->setStatusTip(tr("Open a Bluetooth LE session window (VSCP over Bluetooth LE)"));
   connect(newBleSessionAct, &QAction::triggered, this, &MainWindow::newBleSession);
   fileMenu->addAction(newBleSessionAct);
+
+  QAction* newRs232SessionAct = new QAction(QIcon(":/page.png"), tr("&RS-232 terminal..."), this);
+  newRs232SessionAct->setStatusTip(tr("Open a raw RS-232 (serial port) terminal window"));
+  connect(newRs232SessionAct, &QAction::triggered, this, &MainWindow::newRs232Session);
+  fileMenu->addAction(newRs232SessionAct);
 #endif
 
   fileMenu->addSeparator();
@@ -2795,6 +2884,10 @@ MainWindow::newSession()
         newBleSession(); // Bluetooth LE has its own session window
         continue;
       }
+      if (isRs232Connection(pconn)) {
+        newRs232Session(); // Raw RS-232 has its own terminal window
+        continue;
+      }
       const int type = (*pconn)["type"].get<int>();
       CFrmSession* w = new CFrmSession(this, pconn);
       connect(w,
@@ -3087,6 +3180,89 @@ MainWindow::editBleConnection(treeWidgetItemConn* itemConn)
   }
 }
 
+///////////////////////////////////////////////////////////////////////////////
+// newRs232Session
+//
+
+void
+MainWindow::newRs232Session()
+{
+  auto openWindow = [this](json* pconn) {
+    CFrmRs232Session* w = new CFrmRs232Session(this, pconn);
+    connect(w, &CFrmRs232Session::connectionThemeChanged, this, &MainWindow::updateConnectionTheme);
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
+    w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+    w->setWindowFlags(Qt::Window);
+    w->show();
+    w->raise();
+    w->activateWindow();
+  };
+
+  bool opened = false;
+  for (QTreeWidgetItem* item : m_connTreeTable->selectedItems()) {
+    if ((nullptr == item) || (nullptr == item->parent())) {
+      continue;
+    }
+    json* pconn = ((treeWidgetItemConn*)item)->getJson();
+    if (isRs232Connection(pconn)) {
+      openWindow(pconn);
+      opened = true;
+    }
+  }
+
+  if (!opened) {
+    // No RS-232 connection selected: create one first
+    executeConnectionDialog<CDlgConnSettingsRs232>(this, nullptr, [this, openWindow](json& conn) {
+      if (!saveNewConnection(conn, m_topitem_rs232)) {
+        return false;
+      }
+      openWindow(&conn);
+      return true;
+    });
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// newRs232Connection
+//
+
+void
+MainWindow::newRs232Connection()
+{
+  executeConnectionDialog<CDlgConnSettingsRs232>(this, nullptr, [this](json& conn) {
+    return saveNewConnection(conn, m_topitem_rs232);
+  });
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// editRs232Connection
+//
+
+void
+MainWindow::editRs232Connection(treeWidgetItemConn* itemConn)
+{
+  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
+  json* pconn       = itemConn->getJson();
+
+  CDlgConnSettingsRs232 dlg(this);
+  dlg.setJson(pconn);
+  dlg.setInitialFocus();
+
+  while (QDialog::Accepted == dlg.exec()) {
+    if (dlg.getName().isEmpty()) {
+      QMessageBox::warning(this, tr(APPNAME), tr("A connection needs a description"), QMessageBox::Ok);
+      continue;
+    }
+    json conn = dlg.getJson();
+    itemConn->setJson(conn);
+    pworks->m_mapConn[conn["uuid"].get<std::string>().c_str()] = conn;
+    pworks->writeSettings();
+    itemConn->setText(0, conn["name"].get<std::string>().c_str());
+    m_topitem_rs232->sortChildren(0, Qt::AscendingOrder);
+    break;
+  }
+}
+
 /////////////////////////////////////////////////////////////////////////////////
 // newVscpLinkProtocolTest
 //
@@ -3102,7 +3278,8 @@ MainWindow::newVscpLinkProtocolTest()
       continue;
     }
     treeWidgetItemConn* itemConn = (treeWidgetItemConn*)item;
-    pconn = isBleConnection(itemConn->getJson()) ? nullptr : itemConn->getJson();
+    pconn = (isBleConnection(itemConn->getJson()) || isRs232Connection(itemConn->getJson())) ? nullptr
+                                                                                              : itemConn->getJson();
     break;
   }
 
@@ -3718,11 +3895,8 @@ MainWindow::newNodeConfiguration()
       // Get the connection object
       json* pconn = itemConn->getJson();
 
-      if (isBleConnection(pconn)) {
-        QMessageBox::information(this,
-                                 tr(APPNAME),
-                                 tr("This is not available for Bluetooth LE connections. "
-                                    "Use the Bluetooth LE session window."));
+      if (isBleConnection(pconn) || isRs232Connection(pconn)) {
+        QMessageBox::information(this, tr(APPNAME), notVscpConnectionMessage(pconn));
         continue;
       }
 
@@ -3770,11 +3944,8 @@ MainWindow::newNodeScan()
       // Get the connection object
       json* pconn = itemConn->getJson();
 
-      if (isBleConnection(pconn)) {
-        QMessageBox::information(this,
-                                 tr(APPNAME),
-                                 tr("This is not available for Bluetooth LE connections. "
-                                    "Use the Bluetooth LE session window."));
+      if (isBleConnection(pconn) || isRs232Connection(pconn)) {
+        QMessageBox::information(this, tr(APPNAME), notVscpConnectionMessage(pconn));
         continue;
       }
 
@@ -3823,11 +3994,8 @@ MainWindow::newNodeBootload()
       // Get the connection object
       json* pconn = itemConn->getJson();
 
-      if (isBleConnection(pconn)) {
-        QMessageBox::information(this,
-                                 tr(APPNAME),
-                                 tr("This is not available for Bluetooth LE connections. "
-                                    "Use the Bluetooth LE session window."));
+      if (isBleConnection(pconn) || isRs232Connection(pconn)) {
+        QMessageBox::information(this, tr(APPNAME), notVscpConnectionMessage(pconn));
         continue;
       }
 

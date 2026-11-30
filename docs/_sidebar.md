@@ -30,6 +30,7 @@
     * [Multicast](connection_multicast.md)
     * [Level II driver](connection_level2.md)
     * [Bluetooth LE](connection_ble.md)
+    * [Raw RS-232](connection_rs232.md)
     * [Passwords and keys](passwords_and_keys.md)
 
 * **Session window**
@@ -42,6 +43,7 @@
 
 * **Bluetooth LE**
   * [Bluetooth LE session](ble_window.md)
+  * [RS-232 terminal](rs232_window.md)
 
 * **Node scan window**
   * [General](scan_window.md)

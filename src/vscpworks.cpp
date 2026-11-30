@@ -42,6 +42,7 @@
 #include "filedownloader.h"
 #include "vscpworks.h"
 #include "cdlgconnsettingsble.h"
+#include "cdlgconnsettingsrs232.h"
 
 #include <mustache.hpp>
 
@@ -305,6 +306,9 @@ vscpworks::getConnectionName(CVscpClient::connType type)
 
   if (VSCPWORKS_CONNTYPE_BLE == static_cast<int>(type)) {
     return tr("VSCP Bluetooth LE connection");
+  }
+  if (VSCPWORKS_CONNTYPE_RS232 == static_cast<int>(type)) {
+    return tr("Raw RS-232 connection");
   }
 
   switch (type) {

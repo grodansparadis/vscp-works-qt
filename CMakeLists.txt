@@ -362,6 +362,12 @@ qt_add_executable(${PROJECT_NAME}
   src/cfrmblesession.cpp
   src/cdlgconnsettingsble.h
   src/cdlgconnsettingsble.cpp
+  src/cfrmrs232session.h
+  src/cfrmrs232session.cpp
+  src/cdlgconnsettingsrs232.h
+  src/cdlgconnsettingsrs232.cpp
+  src/rs232terminal.h
+  src/rs232terminal.cpp
   src/explorerstyle.h
   src/explorerstyle.cpp
   src/cfrmvscplinktest.h
@@ -745,6 +751,15 @@ if(BUILD_TESTING)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/test/find_mosquitto.py
   )
   set_tests_properties(find_mosquitto PROPERTIES LABELS "cmake" TIMEOUT 60)
+
+  # Raw RS-232 window: terminal emulation (CR/LF, BS, TAB, ANSI, UTF-8, hex)
+  add_executable(rs232_terminal_regressions
+    test/rs232_terminal_regressions.cpp
+    src/rs232terminal.cpp
+  )
+  target_link_libraries(rs232_terminal_regressions PRIVATE Qt6::Core)
+  add_test(NAME rs232_terminal_regressions COMMAND rs232_terminal_regressions)
+  set_tests_properties(rs232_terminal_regressions PROPERTIES TIMEOUT 30)
   if(NOT WIN32)
     add_executable(explorer_regressions
       test/explorer_regressions.cpp
@@ -780,6 +795,28 @@ if(BUILD_TESTING)
     set_tests_properties(explorer_regressions PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30
     )
+
+    # Raw RS-232 window against a virtual serial port pair (needs Qt Test
+    # and socat, skipped without socat)
+    find_package(Qt6 QUIET COMPONENTS Test)
+    if(TARGET Qt6::Test)
+    add_executable(rs232_session_regressions
+      test/rs232_session_regressions.cpp
+      src/cfrmrs232session.h
+      src/cdlgconnsettingsrs232.h
+      src/cdlgconnsettingsrs232.cpp
+      src/rs232terminal.cpp
+      src/explorerstyle.cpp
+    )
+    target_include_directories(rs232_session_regressions PRIVATE
+      $<TARGET_PROPERTY:${PROJECT_NAME},INCLUDE_DIRECTORIES>
+    )
+    target_link_libraries(rs232_session_regressions PRIVATE Qt6::Widgets Qt6::SerialPort Qt6::Test)
+    add_test(NAME rs232_session_regressions COMMAND rs232_session_regressions)
+    set_tests_properties(rs232_session_regressions PROPERTIES
+      ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 SKIP_RETURN_CODE 77
+    )
+    endif()
   endif()
 endif()
 
