@@ -34,6 +34,8 @@
 #include <pch.h>
 #endif
 
+#include <algorithm>
+
 #include "vscpworks.h"
 
 #include "cdlgconnsettingstcpip.h"
@@ -84,6 +86,10 @@ CDlgConnSettingsTcpip::CDlgConnSettingsTcpip(QWidget* parent)
           this,
           &CDlgConnSettingsTcpip::updateBinaryControls);
   updateBinaryControls();
+
+  // Keep the line open
+  connect(ui->chkReconnect, &QCheckBox::toggled, this, &CDlgConnSettingsTcpip::updateReconnectControls);
+  updateReconnectControls();
 
   connect(ui->btnTLS, &QPushButton::clicked, this, &CDlgConnSettingsTcpip::onTLSSettings);
   connect(ui->btnSetFilter, &QPushButton::clicked, this, &CDlgConnSettingsTcpip::onSetFilter);
@@ -406,6 +412,85 @@ CDlgConnSettingsTcpip::setBinaryHmacKey(const QString& str)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// Keep the line open
+//
+
+bool
+CDlgConnSettingsTcpip::getReconnect(void)
+{
+  return ui->chkReconnect->isChecked();
+}
+
+void
+CDlgConnSettingsTcpip::setReconnect(bool bReconnect)
+{
+  ui->chkReconnect->setChecked(bReconnect);
+  updateReconnectControls();
+}
+
+uint32_t
+CDlgConnSettingsTcpip::getReconnectDelay(void)
+{
+  return static_cast<uint32_t>(ui->spinReconnectDelay->value());
+}
+
+void
+CDlgConnSettingsTcpip::setReconnectDelay(uint32_t delay)
+{
+  ui->spinReconnectDelay->setValue(static_cast<int>((std::min)(delay, static_cast<uint32_t>(ui->spinReconnectDelay->maximum()))));
+}
+
+uint32_t
+CDlgConnSettingsTcpip::getReconnectDelayMax(void)
+{
+  return static_cast<uint32_t>(ui->spinReconnectDelayMax->value());
+}
+
+void
+CDlgConnSettingsTcpip::setReconnectDelayMax(uint32_t delayMax)
+{
+  ui->spinReconnectDelayMax->setValue(
+    static_cast<int>((std::min)(delayMax, static_cast<uint32_t>(ui->spinReconnectDelayMax->maximum()))));
+}
+
+bool
+CDlgConnSettingsTcpip::getReconnectExponential(void)
+{
+  return ui->chkReconnectExponential->isChecked();
+}
+
+void
+CDlgConnSettingsTcpip::setReconnectExponential(bool bExponential)
+{
+  ui->chkReconnectExponential->setChecked(bExponential);
+}
+
+uint32_t
+CDlgConnSettingsTcpip::getKeepAlive(void)
+{
+  return static_cast<uint32_t>(ui->spinKeepAlive->value());
+}
+
+void
+CDlgConnSettingsTcpip::setKeepAlive(uint32_t idle)
+{
+  ui->spinKeepAlive->setValue(static_cast<int>((std::min)(idle, static_cast<uint32_t>(ui->spinKeepAlive->maximum()))));
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// updateReconnectControls
+//
+
+void
+CDlgConnSettingsTcpip::updateReconnectControls(void)
+{
+  const bool bReconnect = getReconnect();
+  ui->spinReconnectDelay->setEnabled(bReconnect);
+  ui->spinReconnectDelayMax->setEnabled(bReconnect);
+  ui->chkReconnectExponential->setEnabled(bReconnect);
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // updateBinaryControls
 //
 
@@ -596,6 +681,11 @@ CDlgConnSettingsTcpip::getJson(void)
   m_jsonConfig["connection-timeout"] = (int)getConnectionTimeout();
   m_jsonConfig["response-timeout"]   = (int)getResponseTimeout();
   m_jsonConfig["bpoll"]              = getPoll();
+  m_jsonConfig["keepalive"]          = getKeepAlive();
+  m_jsonConfig["reconnect"]          = { { "enable", getReconnect() },
+                                         { "delay", getReconnectDelay() },
+                                         { "delay-max", (std::max)(getReconnectDelay(), getReconnectDelayMax()) },
+                                         { "exponential-backoff", getReconnectExponential() } };
   m_jsonConfig["bfull-l2"]           = getFullL2();
   m_jsonConfig["selected-interface"] = getInterface().toStdString();
 
@@ -683,6 +773,26 @@ CDlgConnSettingsTcpip::setJson(const json* pobj)
 
   if (m_jsonConfig.contains("bpoll") && m_jsonConfig["bpoll"].is_boolean()) {
     setPoll((short)m_jsonConfig["bpoll"].get<bool>());
+  }
+
+  // Keep the line open
+  if (m_jsonConfig.contains("keepalive") && m_jsonConfig["keepalive"].is_number_unsigned()) {
+    setKeepAlive(m_jsonConfig["keepalive"].get<uint32_t>());
+  }
+  if (m_jsonConfig.contains("reconnect") && m_jsonConfig["reconnect"].is_object()) {
+    const json &r = m_jsonConfig["reconnect"];
+    if (r.contains("delay") && r["delay"].is_number_unsigned() && r["delay"].get<uint32_t>() > 0) {
+      setReconnectDelay(r["delay"].get<uint32_t>());
+    }
+    if (r.contains("delay-max") && r["delay-max"].is_number_unsigned()) {
+      setReconnectDelayMax(r["delay-max"].get<uint32_t>());
+    }
+    if (r.contains("exponential-backoff") && r["exponential-backoff"].is_boolean()) {
+      setReconnectExponential(r["exponential-backoff"].get<bool>());
+    }
+    if (r.contains("enable") && r["enable"].is_boolean()) {
+      setReconnect(r["enable"].get<bool>());
+    }
   }
 
   if (m_jsonConfig.contains("bfull-l2") && m_jsonConfig["bfull-l2"].is_boolean()) {

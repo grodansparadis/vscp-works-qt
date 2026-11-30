@@ -135,6 +135,21 @@ public:
     void setBinaryMode(bool bBinary);
 
     /*!
+        Setters/getters for keeping the line open: reconnect automatically
+        with backoff (waits in seconds) and OS TCP keepalive (seconds, 0 = off)
+    */
+    bool getReconnect(void);
+    void setReconnect(bool bReconnect);
+    uint32_t getReconnectDelay(void);
+    void setReconnectDelay(uint32_t delay);
+    uint32_t getReconnectDelayMax(void);
+    void setReconnectDelayMax(uint32_t delayMax);
+    bool getReconnectExponential(void);
+    void setReconnectExponential(bool bExponential);
+    uint32_t getKeepAlive(void);
+    void setKeepAlive(uint32_t idle);
+
+    /*!
         Setters/getters for binary mode encryption (VSCP_ENCRYPTION_xxx).
         Encryption over tcp/ip is always authenticated (AES + HMAC-SHA-256)
         and is only available in binary mode.
@@ -211,6 +226,9 @@ public:
 
     /// Enable/disable binary encryption controls
     void updateBinaryControls(void);
+
+    /// Enable/disable the reconnect wait controls
+    void updateReconnectControls(void);
 
     /// Set filter button clicked
     void onSetFilter(void);

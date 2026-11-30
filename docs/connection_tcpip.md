@@ -19,6 +19,8 @@ Right-click **tcp/ip connections** in the connection tree and select `Add new tc
 | Full Level II (using full GUID) | Address nodes with their full GUID instead of a nickname (no Level I over Level II). |
 | Use poll (slow) | Poll the remote host for events instead of using a separate receive connection. Needed for low end devices that allow only one connection; try it if the connection times out. |
 | Binary mode | Use the binary protocol after login. See below. |
+| Keep line open | Reconnect automatically when the connection is lost, with the first and longest wait between attempts. See below. |
+| TCP keepalive (s) | Let the operating system probe an idle connection after this many seconds. Off by default. See below. |
 
 ### SSL/TLS
 
@@ -47,6 +49,30 @@ In binary mode you can also select **Binary encryption**. All binary frames are 
 | HMAC key (hex) | Exactly 64 hex characters (32 bytes), different from the encryption key |
 
 The remote host must use the same algorithm and keys. A frame that fails authentication closes the connection; there is no fallback to unencrypted frames. `Test connection` tests the binary mode and encryption settings as a session uses them.
+
+### Keep the line open
+
+Check **Reconnect automatically** to have a session, node scan, node
+configuration or bootloader window open the connection again when it is lost,
+for example when the remote host restarts or a network link goes down. The
+first attempt is made at once. After a failed attempt vscp-works-qt waits
+**first wait** seconds, and the wait grows to at most **longest wait** seconds:
+doubled each time with **exponential backoff** (2, 4, 8, ... s), otherwise by
+the first wait (2, 4, 6, ... s). The defaults are 2 and 60 seconds with
+exponential backoff.
+
+While the line is down, events you send are queued (at most 1000) and sent in
+order when it is back. The filter of the connection is set again. If the very
+first connect fails the error is shown as before and nothing is retried.
+Disconnecting stops the reconnect attempts and drops events still queued.
+
+**TCP keepalive** makes the operating system send small probes on a connection
+that has been idle for the given number of seconds, then one every third of
+that time; after three unanswered probes the connection counts as lost. This
+keeps NAT routers and firewalls from dropping an idle line and finds a dead line
+quickly, which together with **Reconnect automatically** gets it back. Use a
+value below the idle timeout of routers and firewalls on the way, for example
+30-60 seconds. No VSCP traffic is sent, so it works with every remote host.
 
 ### Filters
 ![](./images/add_connection_tcpip_filter.png)

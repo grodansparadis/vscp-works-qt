@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>848</width>
-    <height>514</height>
+    <height>576</height>
    </rect>
   </property>
   <property name="baseSize">
@@ -27,7 +27,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>478</y>
+     <y>540</y>
      <width>831</width>
      <height>32</height>
     </rect>
@@ -48,7 +48,7 @@
      <x>10</x>
      <y>10</y>
      <width>831</width>
-     <height>406</height>
+     <height>468</height>
     </rect>
    </property>
    <layout class="QFormLayout" name="formLayout">
@@ -335,13 +335,144 @@
       </property>
      </widget>
     </item>
+    <item row="13" column="0">
+     <widget class="QLabel" name="labelReconnect">
+      <property name="text">
+       <string>Keep line open</string>
+      </property>
+      <property name="alignment">
+       <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+      </property>
+     </widget>
+    </item>
+    <item row="13" column="1">
+     <layout class="QHBoxLayout" name="layoutReconnect">
+      <item>
+       <widget class="QCheckBox" name="chkReconnect">
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Reconnect automatically when the connection is lost. The first attempt is made at once, then the wait between attempts grows from the first to the longest wait. Events sent while the line is down are queued and sent when it is back.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+        <property name="text">
+         <string>Reconnect automatically</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="labelReconnectDelay">
+        <property name="text">
+         <string>first wait (s)</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QSpinBox" name="spinReconnectDelay">
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Seconds to wait after the first failed reconnect attempt.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+        <property name="minimum">
+         <number>1</number>
+        </property>
+        <property name="maximum">
+         <number>3600</number>
+        </property>
+        <property name="value">
+         <number>2</number>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="labelReconnectDelayMax">
+        <property name="text">
+         <string>longest wait (s)</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QSpinBox" name="spinReconnectDelayMax">
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Longest wait in seconds between reconnect attempts.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+        <property name="minimum">
+         <number>1</number>
+        </property>
+        <property name="maximum">
+         <number>86400</number>
+        </property>
+        <property name="value">
+         <number>60</number>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="chkReconnectExponential">
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Double the wait after each failed attempt (2, 4, 8, ... s). Without it the wait grows by the first wait (2, 4, 6, ... s).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+        <property name="text">
+         <string>exponential backoff</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="spacerReconnect">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+     </layout>
+    </item>
+    <item row="14" column="0">
+     <widget class="QLabel" name="labelKeepAlive">
+      <property name="text">
+       <string>TCP keepalive (s)</string>
+      </property>
+      <property name="alignment">
+       <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+      </property>
+     </widget>
+    </item>
+    <item row="14" column="1">
+     <widget class="QSpinBox" name="spinKeepAlive">
+      <property name="sizePolicy">
+       <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+        <horstretch>0</horstretch>
+        <verstretch>0</verstretch>
+       </sizepolicy>
+      </property>
+      <property name="toolTip">
+       <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Let the operating system probe an idle connection after this many seconds. Keeps NAT routers and firewalls from dropping an idle line and finds a dead line. Off sends no probes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+      </property>
+      <property name="specialValueText">
+       <string>Off</string>
+      </property>
+      <property name="minimum">
+       <number>0</number>
+      </property>
+      <property name="maximum">
+       <number>32767</number>
+      </property>
+      <property name="value">
+       <number>0</number>
+      </property>
+     </widget>
+    </item>
    </layout>
   </widget>
   <widget class="QPushButton" name="btnSetFilter">
    <property name="geometry">
     <rect>
      <x>150</x>
-     <y>428</y>
+     <y>490</y>
      <width>131</width>
      <height>25</height>
     </rect>
@@ -369,7 +500,7 @@
    <property name="geometry">
     <rect>
      <x>290</x>
-     <y>428</y>
+     <y>490</y>
      <width>131</width>
      <height>25</height>
     </rect>
@@ -385,7 +516,7 @@
    <property name="geometry">
     <rect>
      <x>430</x>
-     <y>428</y>
+     <y>490</y>
      <width>131</width>
      <height>25</height>
     </rect>
@@ -401,7 +532,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>428</y>
+     <y>490</y>
      <width>131</width>
      <height>25</height>
     </rect>
@@ -429,7 +560,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>458</y>
+     <y>520</y>
      <width>831</width>
      <height>16</height>
     </rect>
