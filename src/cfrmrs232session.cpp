@@ -51,6 +51,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -66,6 +67,9 @@ constexpr int SEND_CHUNK = 256;
 
 /// Lines kept in the terminal view
 constexpr int MAX_LINES = 10000;
+
+/// Timer resolution of an XMODEM receive
+constexpr int XMODEM_TICK_MS = 100;
 
 QByteArray
 enterBytes(const json& conn)
@@ -232,6 +236,7 @@ CRs232TerminalView::contextMenuEvent(QContextMenuEvent* event)
 CFrmRs232Session::CFrmRs232Session(QWidget* parent, json* pconn)
   : QDialog(parent)
   , m_view(nullptr)
+  , m_actReceiveFile(nullptr)
   , m_actTheme(nullptr)
   , m_sendPos(0)
   , m_rxCount(0)
@@ -254,6 +259,8 @@ CFrmRs232Session::CFrmRs232Session(QWidget* parent, json* pconn)
   connect(&m_lineTimer, &QTimer::timeout, this, &CFrmRs232Session::updateLines);
   m_sendTimer.setInterval(5);
   connect(&m_sendTimer, &QTimer::timeout, this, &CFrmRs232Session::sendFileChunk);
+  m_xmodemTimer.setInterval(XMODEM_TICK_MS);
+  connect(&m_xmodemTimer, &QTimer::timeout, this, &CFrmRs232Session::xmodemTick);
 
   // Open the port right away, as minicom does
   QTimer::singleShot(0, this, &CFrmRs232Session::toggleConnection);
@@ -263,6 +270,11 @@ CFrmRs232Session::~CFrmRs232Session()
 {
   m_sendTimer.stop();
   m_lineTimer.stop();
+  m_xmodemTimer.stop();
+  if (m_xmodem.isActive() && m_port.isOpen()) {
+    m_port.write(m_xmodem.cancel()); // Do not leave the sender waiting
+    m_port.waitForBytesWritten(100);
+  }
   if (m_port.isOpen()) {
     m_port.close();
   }
@@ -278,17 +290,18 @@ CFrmRs232Session::~CFrmRs232Session()
 void
 CFrmRs232Session::setupUi(void)
 {
-  resize(1000, 680);
+  resize(1120, 680);
   setMinimumSize(640, 400);
 
   QToolBar* toolbar = new QToolBar(tr("RS-232"), this);
   toolbar->setMovable(false);
   toolbar->setFloatable(false);
-  toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  toolbar->setIconSize(QSize(18, 18));
+  toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); // Actions without an icon show only text
 
-  m_actConnect = toolbar->addAction(tr("Connect"));
+  m_actConnect = toolbar->addAction(QIcon(":/connect.png"), tr("Connect"));
   m_actConnect->setToolTip(tr("Open or close the serial port"));
-  QAction* actClear = toolbar->addAction(tr("Clear"));
+  QAction* actClear = toolbar->addAction(QIcon(":/clear.png"), tr("Clear"));
   actClear->setToolTip(tr("Clear the screen"));
   toolbar->addSeparator();
 
@@ -316,27 +329,38 @@ CFrmRs232Session::setupUi(void)
   m_actBreak->setToolTip(tr("Send a break (250 ms)"));
   toolbar->addSeparator();
 
-  m_actCapture = toolbar->addAction(tr("Capture"));
+  m_actCapture = toolbar->addAction(QIcon(":/notes_edit.png"), tr("Capture"));
   m_actCapture->setCheckable(true);
   m_actCapture->setToolTip(tr("Save everything received to a file (raw bytes, appended)"));
-  m_actSendFile = toolbar->addAction(tr("Send file"));
+  m_actSendFile = toolbar->addAction(QIcon(":/page_up.png"), tr("Send file"));
   m_actSendFile->setCheckable(true);
   m_actSendFile->setToolTip(tr("Send a file as it is (raw, no protocol). Click again to stop."));
-  QAction* actSettings = toolbar->addAction(tr("Port settings"));
-  actSettings->setToolTip(tr("Change the port and terminal settings for this window. "
-                             "Edit the connection to keep them."));
+  m_actReceiveFile = toolbar->addAction(QIcon(":/page_down.png"), tr("Receive file"));
+  m_actReceiveFile->setCheckable(true);
+  m_actReceiveFile->setToolTip(tr("Receive a file with XMODEM (checksum, CRC or 1K). "
+                                  "Start the sender on the device. Click again to stop."));
   toolbar->addSeparator();
 
+  QAction* actSettings = toolbar->addAction(QIcon(":/images/gear_850666.png"), tr("Settings"));
+  actSettings->setToolTip(tr("Change the port and terminal settings for this window. "
+                             "Edit the connection to keep them."));
   m_actTheme = toolbar->addAction(QString());
   m_actTheme->setToolTip(tr("Switch between dark and light theme"));
   QWidget* spacer = new QWidget(this);
+  spacer->setObjectName("toolbarSpacer");
   spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   toolbar->addWidget(spacer);
-  QAction* actHelp = toolbar->addAction(tr("Help"));
+  QAction* actHelp = toolbar->addAction(QIcon(":/info.png"), tr("Help"));
   actHelp->setToolTip(tr("Open the manual (F1)"));
   actHelp->setShortcut(QKeySequence(Qt::Key_F1));
   actHelp->setShortcutContext(Qt::WindowShortcut);
-  explorerstyle::setPrimary(toolbar, m_actConnect);
+
+  // Well known icons: no text, so the toolbar fits
+  for (QAction* act : { actSettings, actHelp }) {
+    if (QToolButton* button = qobject_cast<QToolButton*>(toolbar->widgetForAction(act))) {
+      button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    }
+  }
 
   connect(m_actConnect, &QAction::triggered, this, &CFrmRs232Session::toggleConnection);
   connect(actClear, &QAction::triggered, this, &CFrmRs232Session::clearScreen);
@@ -356,6 +380,7 @@ CFrmRs232Session::setupUi(void)
   connect(m_actBreak, &QAction::triggered, this, &CFrmRs232Session::sendBreak);
   connect(m_actCapture, &QAction::triggered, this, &CFrmRs232Session::toggleCapture);
   connect(m_actSendFile, &QAction::triggered, this, &CFrmRs232Session::toggleSendFile);
+  connect(m_actReceiveFile, &QAction::triggered, this, &CFrmRs232Session::toggleReceiveFile);
   connect(actSettings, &QAction::triggered, this, &CFrmRs232Session::portSettings);
   connect(m_actTheme, &QAction::triggered, this, &CFrmRs232Session::toggleTheme);
   connect(actHelp, &QAction::triggered, this, &CFrmRs232Session::showHelp);
@@ -513,6 +538,15 @@ CFrmRs232Session::closePort(const QString& reason)
   if (m_sendTimer.isActive()) {
     stopSendFile(tr("File transfer stopped: the port was closed"));
   }
+  if (m_xmodem.isActive()) {
+    if (m_port.isOpen()) {
+      writePort(m_xmodem.cancel());
+    }
+    else {
+      m_xmodem.cancel();
+    }
+    finishReceiveFile();
+  }
   if (m_port.isOpen()) {
     m_port.close();
   }
@@ -580,6 +614,17 @@ CFrmRs232Session::readData(void)
     return;
   }
   m_rxCount += static_cast<quint64>(data.size());
+  if (m_xmodem.isActive()) {
+    // XMODEM blocks are not shown or captured
+    writePort(m_xmodem.feed(data));
+    if (m_xmodem.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishReceiveFile(); // Shows the result in the status line
+    }
+    return;
+  }
   if (m_capture.isOpen()) {
     m_capture.write(data);
   }
@@ -645,8 +690,8 @@ CFrmRs232Session::sendBytes(const QByteArray& data)
     explorerstyle::setBadge(m_labelState, explorerstyle::State::Disconnected, tr("Not connected - press Connect"));
     return;
   }
-  if (m_sendTimer.isActive()) {
-    return; // Keys would be mixed into the file being sent
+  if (m_sendTimer.isActive() || m_xmodem.isActive()) {
+    return; // Keys would be mixed into the file transfer
   }
   m_port.write(data);
   m_txCount += static_cast<quint64>(data.size());
@@ -763,22 +808,35 @@ CFrmRs232Session::updateStatus(void)
                             explorerstyle::State::Connected,
                             QString("%1  %2").arg(port, CDlgConnSettingsRs232::describe(m_conn)));
     m_actConnect->setText(tr("Disconnect"));
+    m_actConnect->setIcon(QIcon(":/disconnect.png"));
   }
   else {
     explorerstyle::setBadge(m_labelState,
                             explorerstyle::State::Disconnected,
                             tr("%1 closed").arg(port.isEmpty() ? tr("Port") : port));
     m_actConnect->setText(tr("Connect"));
+    m_actConnect->setIcon(QIcon(":/connect.png"));
     m_labelLines->clear();
   }
   m_actDtr->setEnabled(m_port.isOpen());
   m_actRts->setEnabled(m_port.isOpen() && (QSerialPort::HardwareControl != m_port.flowControl()));
   m_actBreak->setEnabled(m_port.isOpen());
-  m_actSendFile->setEnabled(m_port.isOpen() || m_sendTimer.isActive());
+  // One file transfer at a time
+  m_actSendFile->setEnabled((m_port.isOpen() && !m_xmodem.isActive()) || m_sendTimer.isActive());
+  m_actReceiveFile->setEnabled((m_port.isOpen() && !m_sendTimer.isActive()) || m_xmodem.isActive());
 
   QString count = tr("RX %1  TX %2").arg(m_rxCount).arg(m_txCount);
   if (m_sendTimer.isActive()) {
     count = tr("Sending %1%  ").arg(m_sendData.isEmpty() ? 100 : (100 * m_sendPos / m_sendData.size())) + count;
+  }
+  if (CXmodemReceiver::State::Starting == m_xmodem.state()) {
+    count = tr("Waiting for the XMODEM sender  ") + count;
+  }
+  else if (CXmodemReceiver::State::Receiving == m_xmodem.state()) {
+    count = tr("Receiving %1 bytes (XMODEM%2)  ")
+              .arg(m_xmodem.data().size())
+              .arg(m_xmodem.crcMode() ? "-CRC" : "") +
+            count;
   }
   if (m_capture.isOpen()) {
     count = tr("Capturing to %1  ").arg(QFileInfo(m_capture.fileName()).fileName()) + count;
@@ -901,6 +959,107 @@ CFrmRs232Session::stopSendFile(const QString& message)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// writePort
+//
+// Protocol bytes (not shown, not echoed)
+
+void
+CFrmRs232Session::writePort(const QByteArray& data)
+{
+  if (data.isEmpty() || !m_port.isOpen()) {
+    return;
+  }
+  m_port.write(data);
+  m_txCount += static_cast<quint64>(data.size());
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Receive file (XMODEM)
+//
+
+void
+CFrmRs232Session::toggleReceiveFile(void)
+{
+  if (m_xmodem.isActive()) {
+    writePort(m_xmodem.cancel());
+    finishReceiveFile();
+    return;
+  }
+
+  QSignalBlocker block(m_actReceiveFile);
+  m_actReceiveFile->setChecked(false);
+  if (!m_port.isOpen() || m_sendTimer.isActive()) {
+    return;
+  }
+  const QString path = QFileDialog::getSaveFileName(this, tr("Receive file (XMODEM)"));
+  if (path.isEmpty()) {
+    return;
+  }
+  // Opened now so a file that cannot be written is found before the transfer
+  m_receiveFile.setFileName(path);
+  if (!m_receiveFile.open(QIODevice::WriteOnly)) {
+    explorerstyle::setBadge(m_labelState,
+                            explorerstyle::State::Error,
+                            tr("Cannot open %1: %2").arg(path, m_receiveFile.errorString()));
+    return;
+  }
+  m_actReceiveFile->setChecked(true);
+  writePort(m_xmodem.start());
+  m_xmodemTimer.start();
+  updateStatus();
+  m_view->setFocus();
+}
+
+void
+CFrmRs232Session::xmodemTick(void)
+{
+  writePort(m_xmodem.tick(XMODEM_TICK_MS));
+  if (m_xmodem.isActive()) {
+    updateStatus();
+  }
+  else {
+    finishReceiveFile(); // Shows the result in the status line
+  }
+}
+
+void
+CFrmRs232Session::finishReceiveFile(void)
+{
+  m_xmodemTimer.stop();
+  const QString name = QFileInfo(m_receiveFile.fileName()).fileName();
+  QString message;
+  switch (m_xmodem.state()) {
+    case CXmodemReceiver::State::Done:
+      m_receiveFile.write(m_xmodem.data());
+      if (m_receiveFile.commit()) {
+        message = tr("File received: %1 (%2 bytes)").arg(name).arg(m_xmodem.data().size());
+      }
+      else {
+        message = tr("Cannot save %1: %2").arg(name, m_receiveFile.errorString());
+      }
+      break;
+    case CXmodemReceiver::State::Failed:
+      m_receiveFile.cancelWriting();
+      message = tr("File transfer failed: %1").arg(m_xmodem.error());
+      break;
+    default:
+      m_receiveFile.cancelWriting();
+      message = tr("File transfer stopped");
+      break;
+  }
+  if (m_receiveFile.isOpen()) {
+    m_receiveFile.commit(); // Closes it; nothing is written after cancelWriting()
+  }
+  m_xmodem.reset();
+  {
+    QSignalBlocker block(m_actReceiveFile);
+    m_actReceiveFile->setChecked(false);
+  }
+  updateStatus();
+  m_labelCount->setText(message + "  " + m_labelCount->text());
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // portSettings
 //
 // For this window only; edit the connection in the main window to keep them
@@ -934,12 +1093,16 @@ CFrmRs232Session::applyTheme(void)
 {
   static const QString tmpl = QStringLiteral(R"(
     CFrmRs232Session, QDialog, QWidget { background-color: @bg@; color: @fg@; }
-    QToolBar { background-color: @panel@; border: 1px solid @line@; border-radius: 14px; padding: 8px; spacing: 8px; }
-    QToolButton { background: transparent; color: @fg@; border: 1px solid @border@; border-radius: 16px; padding: 6px 16px; }
-    QToolButton:hover { border-color: @accent@; }
-    QToolButton:checked { color: @accent@; border-color: @accent@; }
-    QToolButton:disabled { color: @border@; border-color: @line@; }
-    QToolButton[explorerRole="primary"] { background-color: @accent@; color: @onacc@; border: none; font-weight: 600; }
+    QToolBar { background-color: @panel@; border: 1px solid @line@; border-radius: 6px; padding: 2px; spacing: 1px; }
+    QToolBar::separator { background-color: @line@; width: 1px; margin: 4px 5px; }
+    QToolBar QToolButton { background: transparent; color: @fg@; border: 1px solid transparent; border-radius: 4px;
+      padding: 3px 6px; }
+    QToolBar QToolButton:hover { background-color: @line@; border-color: @border@; }
+    QToolBar QToolButton:pressed { background-color: @border@; }
+    QToolBar QToolButton:checked { background-color: @selbg@; border-color: @accent@; color: @accent@; }
+    QToolBar QToolButton:disabled { color: @border@; }
+    QToolBar QToolButton#qt_toolbar_ext_button { padding: 0px; border-radius: 3px; }
+    QToolBar QWidget#toolbarSpacer { background: transparent; }
     QPlainTextEdit { background-color: @term@; color: @termfg@; border: 1px solid @line@; border-radius: 12px;
       padding: 6px; selection-background-color: @selbg@; selection-color: @accent@; }
     QMenu { background-color: @panel@; color: @fg@; border: 1px solid @line@; }

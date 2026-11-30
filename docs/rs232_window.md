@@ -32,6 +32,8 @@ The window keeps the last 10000 lines.
 
 ## Toolbar
 
+The toolbar works like the toolbars in the other windows: flat buttons that light up when the mouse is over them, and the on/off buttons (Echo, Hex, Add LF, Add CR, DTR, RTS, Capture) are highlighted while they are on. If the window is too narrow for all buttons, the rest are under **»** at the right end of the toolbar.
+
 | Button | What it does |
 | ------ | ------------ |
 | Connect / Disconnect | Open or close the port. |
@@ -44,11 +46,24 @@ The window keeps the last 10000 lines.
 | Break | Send a break (250 ms). |
 | Capture | Save everything received to a file. The raw bytes are appended to the file you choose. Click again to stop. |
 | Send file | Send a file as it is, without a transfer protocol (up to 64 MB). The progress is shown in the status line; click again to stop. |
-| Port settings | Change the port and terminal settings for this window. Edit the connection to keep them. |
-| Dark theme / Light theme | Switch the window's theme (remembered for the connection). |
-| Help | This page (F1). |
+| Receive file | Receive a file with XMODEM, see [Receiving a file](#receiving-a-file-xmodem). Click again to stop. |
+| Settings (gear) | Change the port and terminal settings for this window. Edit the connection to keep them. |
+| Dark theme / Light theme | Switch the window between the dark and light theme. The choice is remembered for the connection, and the default for new connections is set in the main settings. |
+| Help (i) | This page (F1). |
 
 The Echo, Hex, Add LF and Add CR buttons change this window only. Their defaults come from the connection.
+
+## Receiving a file (XMODEM)
+
+**Receive file** receives a file from the device with XMODEM. Press it, choose where to save the file, and then start the sender on the device (for example `sx file` on a Linux device, or the "send XMODEM" command of a bootloader or data logger). The order does not matter: the window asks the sender to start every 3 seconds for a minute.
+
+- XMODEM-CRC, XMODEM-1K (1024 byte blocks) and XMODEM with the old 8 bit checksum all work. The window asks for CRC first and falls back to checksum after three tries, as most receivers do.
+- Damaged blocks are asked for again. After ten errors in a row, or a block out of order, the transfer is stopped.
+- While the file is received, received bytes are not shown or captured, and what you type is not sent.
+- The status line shows the bytes received so far, and when it is over, `File received` with the size, or why it failed. The file is only written when the whole transfer succeeded.
+- Files of up to 64 MB can be received.
+
+XMODEM has no file length, so the last block is padded to 128 or 1024 bytes, usually with 0x1A (Ctrl+Z). The padding is kept in the saved file, as `rx` and minicom do.
 
 ## Status line
 

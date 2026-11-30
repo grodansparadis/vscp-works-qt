@@ -29,10 +29,12 @@
 #define CFRMRS232SESSION_H
 
 #include "rs232terminal.h"
+#include "rs232xmodem.h"
 
 #include <QDialog>
 #include <QFile>
 #include <QPlainTextEdit>
+#include <QSaveFile>
 #include <QSerialPort>
 #include <QTimer>
 
@@ -105,6 +107,8 @@ private slots:
   void toggleCapture(void);
   void toggleSendFile(void);
   void sendFileChunk(void);
+  void toggleReceiveFile(void);
+  void xmodemTick(void);
   void portSettings(void);
   void toggleTheme(void);
   void showHelp(void);
@@ -119,6 +123,8 @@ private:
   void showReceived(const QByteArray& data);
   void updateStatus(void);
   void stopSendFile(const QString& message);
+  void writePort(const QByteArray& data);
+  void finishReceiveFile(void);
 
   json m_conn;
   QSerialPort m_port;
@@ -135,6 +141,7 @@ private:
   QAction* m_actBreak;
   QAction* m_actCapture;
   QAction* m_actSendFile;
+  QAction* m_actReceiveFile;
   QAction* m_actTheme;
 
   QLabel* m_labelState;
@@ -143,6 +150,10 @@ private:
 
   QTimer m_lineTimer; ///< Polls the modem lines
   QTimer m_sendTimer; ///< Sends a file in chunks
+  QTimer m_xmodemTimer; ///< Timeouts of an XMODEM receive
+
+  CXmodemReceiver m_xmodem;
+  QSaveFile m_receiveFile; ///< Where an XMODEM receive is saved
 
   QFile m_capture;
   QByteArray m_sendData;
