@@ -372,6 +372,8 @@ qt_add_executable(${PROJECT_NAME}
   src/rs232xmodem.cpp
   src/rs232zmodem.h
   src/rs232zmodem.cpp
+  src/rs232kermit.h
+  src/rs232kermit.cpp
   src/explorerstyle.h
   src/explorerstyle.cpp
   src/cfrmvscplinktest.h
@@ -783,6 +785,16 @@ if(BUILD_TESTING)
   target_link_libraries(rs232_zmodem_regressions PRIVATE Qt6::Core)
   add_test(NAME rs232_zmodem_regressions COMMAND rs232_zmodem_regressions)
   set_tests_properties(rs232_zmodem_regressions PROPERTIES TIMEOUT 60)
+
+  # Raw RS-232 window: Kermit packets, receive and send (sender to receiver)
+  add_executable(rs232_kermit_regressions
+    test/rs232_kermit_regressions.cpp
+    src/rs232kermit.cpp
+    src/rs232xmodem.cpp
+  )
+  target_link_libraries(rs232_kermit_regressions PRIVATE Qt6::Core)
+  add_test(NAME rs232_kermit_regressions COMMAND rs232_kermit_regressions)
+  set_tests_properties(rs232_kermit_regressions PROPERTIES TIMEOUT 60)
   if(NOT WIN32)
     add_executable(explorer_regressions
       test/explorer_regressions.cpp
@@ -831,6 +843,7 @@ if(BUILD_TESTING)
       src/rs232terminal.cpp
       src/rs232xmodem.cpp
       src/rs232zmodem.cpp
+      src/rs232kermit.cpp
       src/explorerstyle.cpp
     )
     target_include_directories(rs232_session_regressions PRIVATE

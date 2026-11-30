@@ -45,8 +45,8 @@ The toolbar works like the toolbars in the other windows: flat buttons that ligh
 | DTR, RTS | Set or clear the modem control lines. Both are set when the port opens; RTS is controlled by the port when hardware flow control is used. |
 | Break | Send a break (250 ms). |
 | Capture | Save everything received to a file. The raw bytes are appended to the file you choose. Click again to stop. |
-| Send file | Click to send a file as it is, without a transfer protocol (up to 64 MB). The arrow next to it also offers **Send file with XMODEM...**, **Send file with XMODEM-1K...**, **Send files with YMODEM...** and **Send files with ZMODEM...**, see [Sending files](#sending-files-xmodem-and-ymodem) and [ZMODEM](#zmodem). The progress is shown in the status line; click again to stop. |
-| Receive file | Click to receive a file with XMODEM. The arrow next to it also offers **Receive files with YMODEM...** and **Receive files with ZMODEM...**. See [Receiving files](#receiving-files-xmodem-and-ymodem) and [ZMODEM](#zmodem). Click again to stop. |
+| Send file | Click to send a file as it is, without a transfer protocol (up to 64 MB). The arrow next to it also offers **Send file with XMODEM...**, **Send file with XMODEM-1K...**, **Send files with YMODEM...**, **Send files with ZMODEM...** and **Send files with Kermit...**, see [Sending files](#sending-files-xmodem-and-ymodem), [ZMODEM](#zmodem) and [Kermit](#kermit). The progress is shown in the status line; click again to stop. |
+| Receive file | Click to receive a file with XMODEM. The arrow next to it also offers **Receive files with YMODEM...**, **Receive files with ZMODEM...** and **Receive files with Kermit...**. See [Receiving files](#receiving-files-xmodem-and-ymodem), [ZMODEM](#zmodem) and [Kermit](#kermit). Click again to stop. |
 | Settings (gear) | Change the port and terminal settings for this window. Edit the connection to keep them. |
 | Dark theme / Light theme | Switch the window between the dark and light theme. The choice is remembered for the connection, and the default for new connections is set in the main settings. |
 | Help (i) | This page (F1). |
@@ -102,8 +102,19 @@ ZMODEM is the fastest of the protocols and the one `sz` and `rz` (lrzsz) use by 
 
 While a ZMODEM transfer runs, what the device sends is not shown or captured and what you type is not sent. Click **Send file** or **Receive file** to stop it; the other side is told to stop too.
 
+## Kermit
+
+Kermit works over almost any line, also 7 bit lines and lines that cannot pass control characters, because every packet is printable text. It sends one or more files with their names. Both sides agree on what to use when the transfer starts: the window asks for a CRC check, long packets (up to 4000 bytes, much faster than the classic 94), repeat counts for runs of the same byte, and attribute packets; a simple Kermit that knows none of these still works, with the basic settings.
+
+**Receiving.** Select **Receive files with Kermit...** (the arrow next to **Receive file**), choose the folder, and start the sender on the device, for example `kermit -s file1 file2` (C-Kermit) or `gkermit -s file` (G-Kermit). Files are saved as for YMODEM and ZMODEM: under the sender's name, never overwriting an existing file, and files that were complete before a failure are kept. Kermit programs send names in upper case by default ("common form", for example `BIG.BIN`); such a name is saved in lower case (`big.bin`), as C-Kermit does. A name with lower case letters in it is saved as it is.
+
+**Sending.** Select **Send files with Kermit...** (the arrow next to **Send file**), choose the files, and start the receiver on the device, for example `kermit -r` or `gkermit -r`, within a minute. When the receiver takes attribute packets (C-Kermit and G-Kermit do), each file is announced as binary with its size, so it is stored exactly as it is. A receiver that does not take them uses its own setting: set it to binary (for example `set file type binary`) or text files may get their line ends changed.
+
+- Each packet waits for the other side's answer; damaged or lost packets are sent again (after 5 seconds without an answer), and after ten tries in a row the transfer is stopped.
+- Click **Send file** or **Receive file** to stop; the other side gets an error packet and stops too.
+
 ## Status line
 
-The status line shows the port and its settings (for example `/dev/ttyUSB0  115200 8N1`), the modem lines from the device (CTS, DSR, DCD and RI, lit when set), and the number of bytes received and sent. If the device is unplugged the port is closed and `Port lost` is shown; press **Connect** when it is back.
+The status line shows the port and its settings (for example `/dev/ttyUSB0  115200 8N1`), the modem lines from the device (CTS, DSR, DCD and RI, lit when set), and the number of bytes received and sent. During a file transfer it shows its progress, and afterwards the result (for example `Received 2 file(s) with Kermit in ...`), which stays until the next transfer starts. If the device is unplugged the port is closed and `Port lost` is shown; press **Connect** when it is back.
 
 [filename](./bottom_copyright.md ':include')

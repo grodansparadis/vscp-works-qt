@@ -31,6 +31,7 @@
 #include "rs232terminal.h"
 #include "rs232xmodem.h"
 #include "rs232zmodem.h"
+#include "rs232kermit.h"
 
 #include <QDialog>
 #include <QFile>
@@ -115,6 +116,8 @@ private slots:
   void sendFilesZmodem(void);
   void receiveFilesZmodem(bool automatic);
   void zmodemPump(void);
+  void sendFilesKermit(void);
+  void receiveFilesKermit(void);
   void xmodemTick(void);
   void portSettings(void);
   void toggleTheme(void);
@@ -137,13 +140,16 @@ private:
   void finishSendXmodem(void);
   void finishZmodemReceive(void);
   void finishZmodemSend(void);
+  void finishKermitReceive(void);
+  void finishKermitSend(void);
+  QString receivedSummary(const QString& protocol, bool done, const QString& error, bool cancelled);
   bool detectZmodemStart(const QByteArray& data, qsizetype& start);
   bool readSendFiles(const QString& title, QList<CXmodemFile>& files);
-  bool isReceiving(void) const { return m_xmodem.isActive() || m_zmodem.isActive(); }
+  bool isReceiving(void) const { return m_xmodem.isActive() || m_zmodem.isActive() || m_kermit.isActive(); }
   bool readSendFile(const QString& title, QByteArray& data, QString* name = nullptr);
   bool isSending(void) const
   {
-    return m_sendTimer.isActive() || m_xmodemSend.isActive() || m_zmodemSend.isActive();
+    return m_sendTimer.isActive() || m_xmodemSend.isActive() || m_zmodemSend.isActive() || m_kermitSend.isActive();
   }
 
   json m_conn;
@@ -177,6 +183,8 @@ private:
   CXmodemSender m_xmodemSend;
   CZmodemReceiver m_zmodem;
   CZmodemSender m_zmodemSend;
+  CKermitReceiver m_kermit;
+  CKermitSender m_kermitSend;
   QByteArray m_zmodemSeen; ///< Last received bytes, to find a ZMODEM start in them
   bool m_zmodemAutoPending; ///< A ZMODEM start was seen; the folder is being asked for
   QString m_xmodemSendName; ///< File name of an XMODEM send
@@ -184,6 +192,7 @@ private:
   QString m_receiveDir;     ///< Where the files of a YMODEM receive are saved
   QStringList m_receivedNames; ///< Files saved by a YMODEM receive
   QStringList m_receiveErrors; ///< Files of a YMODEM receive that could not be saved
+  QString m_transferMessage;   ///< Result of the last file transfer, for the status line
 
   QFile m_capture;
   QByteArray m_sendData;

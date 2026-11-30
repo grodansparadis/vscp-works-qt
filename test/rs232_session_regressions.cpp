@@ -95,9 +95,12 @@ statusContains(QWidget* window, const QString& text)
   The command must not hold spaces, ':' or ',' in its arguments.
 */
 void
-startLrzsz(QProcess& process, const QString& socat, const QString& port, const QString& command)
+startLrzsz(QProcess& process, const QString& socat, const QString& port, const QString& command, bool pty = false)
 {
-  process.start(socat, { QString("FILE:%1,raw,echo=0").arg(port), QString("EXEC:%1").arg(command) });
+  // pty: the tool gets a terminal of its own as its controlling terminal (the Kermits want one)
+  process.start(socat,
+                { QString("FILE:%1,raw,echo=0").arg(port),
+                  QString("EXEC:%1%2").arg(command, pty ? ",pty,setsid,ctty,raw,echo=0" : "") });
 }
 
 /// Fill in the next file dialog with path and accept it (tries until it closes)
@@ -214,7 +217,7 @@ main(int argc, char* argv[])
         content.append(static_cast<char>((i * 7) & 0xff));
       }
       QFile source(dir.filePath("send.bin"));
-      source.open(QIODevice::WriteOnly);
+      check(source.open(QIODevice::WriteOnly), "A test file can be written");
       source.write(content);
       source.close();
 
@@ -240,8 +243,7 @@ main(int argc, char* argv[])
         check(waitFor([&]() { return !receive->isChecked(); }, 5000), "The receive ends");
 
         QFile result(target);
-        result.open(QIODevice::ReadOnly);
-        const QByteArray got = result.readAll();
+        const QByteArray got = result.open(QIODevice::ReadOnly) ? result.readAll() : QByteArray();
         check(got.startsWith(content), big ? "XMODEM-1K: the file is received" : "XMODEM: the file is received");
         check(got.mid(content.size()).count(char(0x1a)) == (got.size() - content.size()),
               "Only padding follows the file");
@@ -264,7 +266,7 @@ main(int argc, char* argv[])
         content.append(static_cast<char>((i * 13 + 5) & 0xff));
       }
       QFile source(dir.filePath("send-x.bin"));
-      source.open(QIODevice::WriteOnly);
+      check(source.open(QIODevice::WriteOnly), "A test file can be written");
       source.write(content);
       source.close();
 
@@ -298,8 +300,7 @@ main(int argc, char* argv[])
         check(waitFor([&]() { return !sendFile->isChecked(); }, 5000), "The XMODEM send ends");
 
         QFile result(target);
-        result.open(QIODevice::ReadOnly);
-        const QByteArray got = result.readAll();
+        const QByteArray got = result.open(QIODevice::ReadOnly) ? result.readAll() : QByteArray();
         char text[80];
         std::snprintf(text, sizeof(text), "XMODEM send (%s): rx got the file", mode.name);
         check(got.startsWith(content) &&
@@ -342,13 +343,13 @@ main(int argc, char* argv[])
       } files[] = { { "first.bin", first }, { "second.txt", second } };
       for (const auto& f : files) {
         QFile out(QDir(srcDir).filePath(f.name));
-        out.open(QIODevice::WriteOnly);
+        check(out.open(QIODevice::WriteOnly), "A test file can be written");
         out.write(f.data);
       }
       // A file with the name of the first one is already there: it must be kept
       {
         QFile existing(QDir(recvDir).filePath("first.bin"));
-        existing.open(QIODevice::WriteOnly);
+        check(existing.open(QIODevice::WriteOnly), "A test file can be written");
         existing.write("keep me");
       }
 
@@ -369,8 +370,7 @@ main(int argc, char* argv[])
       check(waitFor([&]() { return !receive->isChecked(); }, 5000), "The YMODEM receive ends");
       auto readAll = [](const QString& path) {
         QFile in(path);
-        in.open(QIODevice::ReadOnly);
-        return in.readAll();
+        return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
       };
       check("keep me" == readAll(QDir(recvDir).filePath("first.bin")), "An existing file is not overwritten");
       check(first == readAll(QDir(recvDir).filePath("first (1).bin")), "YMODEM: the first file is received exactly");
@@ -427,13 +427,12 @@ main(int argc, char* argv[])
       } files[] = { { "big.bin", big }, { "small.txt", small } };
       for (const auto& f : files) {
         QFile out(QDir(srcDir).filePath(f.name));
-        out.open(QIODevice::WriteOnly);
+        check(out.open(QIODevice::WriteOnly), "A test file can be written");
         out.write(f.data);
       }
       auto readAll = [](const QString& path) {
         QFile in(path);
-        in.open(QIODevice::ReadOnly);
-        return in.readAll();
+        return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
       };
       auto runTool = [&](QProcess& tool, const QString& workDir, const QString& command, const char* what) {
         tool.setWorkingDirectory(workDir);
@@ -486,6 +485,98 @@ main(int argc, char* argv[])
       check(statusContains(&window, "Sent 2 file(s) with ZMODEM"), "The status line says the ZMODEM files were sent");
 
       check(peer.open(QIODevice::ReadWrite), "The test side opens again after ZMODEM");
+    }
+
+    // Kermit with G-Kermit and C-Kermit, the ones that are installed
+    QAction* receiveKermit = action(&window, "Receive files with Kermit...");
+    QAction* sendKermit    = action(&window, "Send files with Kermit...");
+    check((nullptr != receiveKermit) && (nullptr != sendKermit), "The Kermit actions exist");
+    const struct
+    {
+      const char* program;
+      const char* sendOptions;    ///< Before the file names
+      const char* receiveOptions;
+      bool pty;
+    } kermits[] = { { "gkermit", "-q -i -s", "-q -i -r", true }, { "kermit", "-Y -B -q -i -s", "-Y -B -q -i -r", true } };
+    for (const auto& k : kermits) {
+      const QString program = QStandardPaths::findExecutable(k.program);
+      if (program.isEmpty() || (nullptr == receiveKermit) || (nullptr == sendKermit) || (nullptr == receive) ||
+          (nullptr == sendFile)) {
+        std::printf("SKIP Kermit with %s: not installed\n", k.program);
+        continue;
+      }
+      peer.close();
+      const QString name = QString(k.program);
+      QDir base(dir.path());
+      const QString srcDir  = dir.filePath(name + "-src");
+      const QString recvDir = dir.filePath(name + "-recv");
+      const QString toolDir = dir.filePath(name + "-tool");
+      base.mkpath(name + "-src");
+      base.mkpath(name + "-recv");
+      base.mkpath(name + "-tool");
+      QByteArray big;
+      for (int i = 0; i < 50000; i++) {
+        big.append(static_cast<char>((i * 31 + (i >> 7)) & 0xff)); // All byte values, also CR LF
+      }
+      const QByteArray text("first line\r\nsecond line\n");
+      const struct
+      {
+        const char* name;
+        QByteArray data;
+      } files[] = { { "big.bin", big }, { "text.txt", text } };
+      for (const auto& f : files) {
+        QFile out(QDir(srcDir).filePath(f.name));
+        check(out.open(QIODevice::WriteOnly), "A test file can be written");
+        out.write(f.data);
+      }
+      auto readAll = [](const QString& path) {
+        QFile in(path);
+        return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+      };
+      auto run = [&](const QString& workDir, const QString& command, const QString& what) {
+        QProcess tool;
+        tool.setWorkingDirectory(workDir);
+        startLrzsz(tool, socat, peerSide, command, k.pty);
+        const bool ok = waitFor([&]() { return QProcess::NotRunning == tool.state(); }, 60000) &&
+                        (0 == tool.exitCode());
+        check(ok, what.toUtf8().constData());
+        if (!ok) {
+          std::fprintf(stderr, "%s (exit %d): %s\n", k.program, tool.exitCode(), tool.readAllStandardError().constData());
+          tool.kill();
+          tool.waitForFinished(1000);
+        }
+      };
+
+      // Receive from the Kermit program
+      answerFileDialog(recvDir);
+      receiveKermit->trigger();
+      check(receive->isChecked(), "Receive file is on while receiving with Kermit");
+      run(srcDir, QString("%1 %2 big.bin text.txt").arg(program, k.sendOptions), name + " sends two files");
+      check(waitFor([&]() { return !receive->isChecked(); }, 10000), "The Kermit receive ends");
+      check(big == readAll(QDir(recvDir).filePath("big.bin")),
+            (name + ": the big file is received exactly").toUtf8().constData());
+      check(text == readAll(QDir(recvDir).filePath("text.txt")),
+            (name + ": the text file is received exactly").toUtf8().constData());
+      if (!statusContains(&window, "Received 2 file(s) with Kermit")) {
+        for (QLabel* label : window.findChildren<QLabel*>()) {
+          std::fprintf(stderr, "%s status: %s\n", k.program, label->text().toUtf8().constData());
+        }
+      }
+      check(statusContains(&window, "Received 2 file(s) with Kermit"), "The status line lists the Kermit files");
+
+      // Send to the Kermit program
+      answerFileDialog(QString("\"%1\" \"%2\"").arg(QDir(srcDir).filePath("big.bin"), QDir(srcDir).filePath("text.txt")));
+      sendKermit->trigger();
+      check(sendFile->isChecked(), "Send file is on while sending with Kermit");
+      run(toolDir, QString("%1 %2").arg(program, k.receiveOptions), name + " receives two files");
+      check(waitFor([&]() { return !sendFile->isChecked(); }, 10000), "The Kermit send ends");
+      check(big == readAll(QDir(toolDir).filePath("big.bin")),
+            (name + ": the big file is sent exactly").toUtf8().constData());
+      check(text == readAll(QDir(toolDir).filePath("text.txt")),
+            (name + ": the text file is sent exactly").toUtf8().constData());
+      check(statusContains(&window, "Sent 2 file(s) with Kermit"), "The status line says the Kermit files were sent");
+
+      check(peer.open(QIODevice::ReadWrite), "The test side opens again after Kermit");
     }
 
     // The device goes away

@@ -276,9 +276,10 @@ CFrmRs232Session::~CFrmRs232Session()
   m_lineTimer.stop();
   m_xmodemTimer.stop();
   m_zmodemPump.stop();
-  if (m_port.isOpen() && (isReceiving() || m_xmodemSend.isActive() || m_zmodemSend.isActive())) {
+  if (m_port.isOpen() && (isReceiving() || isSending())) {
     // Do not leave the other side waiting
-    m_port.write(m_xmodem.cancel() + m_xmodemSend.cancel() + m_zmodem.cancel() + m_zmodemSend.cancel());
+    m_port.write(m_xmodem.cancel() + m_xmodemSend.cancel() + m_zmodem.cancel() + m_zmodemSend.cancel() +
+                 m_kermit.cancel() + m_kermitSend.cancel());
     m_port.waitForBytesWritten(100);
   }
   if (m_port.isOpen()) {
@@ -348,6 +349,7 @@ CFrmRs232Session::setupUi(void)
   sendMenu->addAction(tr("Send file with XMODEM-1K..."), this, [this]() { sendFileXmodem(true); });
   sendMenu->addAction(tr("Send files with YMODEM..."), this, &CFrmRs232Session::sendFilesYmodem);
   sendMenu->addAction(tr("Send files with ZMODEM..."), this, &CFrmRs232Session::sendFilesZmodem);
+  sendMenu->addAction(tr("Send files with Kermit..."), this, &CFrmRs232Session::sendFilesKermit);
   m_actSendFile->setMenu(sendMenu);
   m_actReceiveFile = toolbar->addAction(QIcon(":/page_down.png"), tr("Receive file"));
   m_actReceiveFile->setCheckable(true);
@@ -357,6 +359,7 @@ CFrmRs232Session::setupUi(void)
   receiveMenu->addAction(tr("Receive file with XMODEM..."), this, [this]() { receiveFile(false); });
   receiveMenu->addAction(tr("Receive files with YMODEM..."), this, [this]() { receiveFile(true); });
   receiveMenu->addAction(tr("Receive files with ZMODEM..."), this, [this]() { receiveFilesZmodem(false); });
+  receiveMenu->addAction(tr("Receive files with Kermit..."), this, &CFrmRs232Session::receiveFilesKermit);
   m_actReceiveFile->setMenu(receiveMenu);
   toolbar->addSeparator();
 
@@ -592,6 +595,16 @@ CFrmRs232Session::closePort(const QString& reason)
     writePort(bytes);
     finishZmodemSend();
   }
+  if (m_kermit.isActive()) {
+    const QByteArray bytes = m_kermit.cancel();
+    writePort(bytes);
+    finishKermitReceive();
+  }
+  if (m_kermitSend.isActive()) {
+    const QByteArray bytes = m_kermitSend.cancel();
+    writePort(bytes);
+    finishKermitSend();
+  }
   if (m_port.isOpen()) {
     m_port.close();
   }
@@ -700,6 +713,27 @@ CFrmRs232Session::readData(void)
     }
     else {
       finishZmodemSend();
+    }
+    return;
+  }
+  if (m_kermit.isActive()) {
+    writePort(m_kermit.feed(data));
+    saveReceivedFiles(m_kermit.takeFiles());
+    if (m_kermit.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishKermitReceive();
+    }
+    return;
+  }
+  if (m_kermitSend.isActive()) {
+    writePort(m_kermitSend.feed(data));
+    if (m_kermitSend.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishKermitSend();
     }
     return;
   }
@@ -989,6 +1023,31 @@ CFrmRs232Session::updateStatus(void)
               .arg(m_zmodemSend.fileCount()) +
             count;
   }
+  if (CKermitSender::State::Init == m_kermitSend.state()) {
+    count = tr("Waiting for the Kermit receiver  ") + count;
+  }
+  else if (m_kermitSend.isActive() && (m_kermitSend.fileIndex() < m_kermitSend.fileCount())) {
+    count = tr("Sending %1 %2% (file %3 of %4, Kermit)  ")
+              .arg(m_kermitSend.fileName())
+              .arg((0 == m_kermitSend.size()) ? 100 : (100 * m_kermitSend.sent() / m_kermitSend.size()))
+              .arg(m_kermitSend.fileIndex() + 1)
+              .arg(m_kermitSend.fileCount()) +
+            count;
+  }
+  if (m_kermit.isActive() && m_kermit.inFile()) {
+    const CXmodemFile& file = m_kermit.current();
+    count = ((file.size >= 0) ? tr("Receiving %1 %2 of %3 bytes (Kermit)  ")
+                                  .arg(file.name)
+                                  .arg(file.data.size())
+                                  .arg(file.size)
+                              : tr("Receiving %1 %2 bytes (Kermit)  ").arg(file.name).arg(file.data.size())) +
+            count;
+  }
+  else if (m_kermit.isActive()) {
+    count = (m_receivedNames.isEmpty() ? tr("Waiting for the Kermit sender  ")
+                                       : tr("Waiting for the next file (Kermit)  ")) +
+            count;
+  }
   if (CZmodemReceiver::State::Receiving == m_zmodem.state()) {
     const CXmodemFile& file = m_zmodem.current();
     count = ((file.size >= 0) ? tr("Receiving %1 %2 of %3 bytes (ZMODEM)  ")
@@ -1002,6 +1061,13 @@ CFrmRs232Session::updateStatus(void)
     count = (m_receivedNames.isEmpty() ? tr("Waiting for the ZMODEM sender  ")
                                        : tr("Waiting for the next file (ZMODEM)  ")) +
             count;
+  }
+  // The result of the last transfer stays until the next one starts
+  if (isSending() || isReceiving()) {
+    m_transferMessage.clear();
+  }
+  else if (!m_transferMessage.isEmpty()) {
+    count = m_transferMessage + "  " + count;
   }
   if (m_capture.isOpen()) {
     count = tr("Capturing to %1  ").arg(QFileInfo(m_capture.fileName()).fileName()) + count;
@@ -1069,6 +1135,11 @@ CFrmRs232Session::toggleSendFile(void)
     finishZmodemSend();
     return;
   }
+  if (m_kermitSend.isActive()) {
+    writePort(m_kermitSend.cancel());
+    finishKermitSend();
+    return;
+  }
 
   QSignalBlocker block(m_actSendFile);
   m_actSendFile->setChecked(false);
@@ -1116,8 +1187,8 @@ CFrmRs232Session::stopSendFile(const QString& message)
     QSignalBlocker block(m_actSendFile);
     m_actSendFile->setChecked(false);
   }
+  m_transferMessage = message; // Shown until the next transfer
   updateStatus();
-  m_labelCount->setText(message + "  " + m_labelCount->text());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1326,34 +1397,146 @@ CFrmRs232Session::finishZmodemReceive(void)
 {
   m_xmodemTimer.stop();
   saveReceivedFiles(m_zmodem.takeFiles());
-  const QString dir   = QDir::toNativeSeparators(m_receiveDir);
-  const QString saved = m_receivedNames.isEmpty()
-                          ? QString()
-                          : tr(" (%1 file(s) saved in %2: %3)").arg(m_receivedNames.size()).arg(dir, m_receivedNames.join(", "));
-  QString message;
-  switch (m_zmodem.state()) {
-    case CZmodemReceiver::State::Done:
-      message = tr("Received %1 file(s) with ZMODEM in %2: %3")
-                  .arg(m_receivedNames.size())
-                  .arg(dir, m_receivedNames.join(", "));
-      break;
-    case CZmodemReceiver::State::Failed:
-      message = tr("File transfer failed: %1").arg(m_zmodem.error()) + saved;
-      break;
-    default:
-      message = tr("File transfer stopped") + saved;
-      break;
-  }
-  if (!m_receiveErrors.isEmpty()) {
-    message += "  " + m_receiveErrors.join("  ");
-  }
+  const QString message = receivedSummary("ZMODEM",
+                                          CZmodemReceiver::State::Done == m_zmodem.state(),
+                                          m_zmodem.error(),
+                                          CZmodemReceiver::State::Cancelled == m_zmodem.state());
   m_zmodem.reset();
   {
     QSignalBlocker block(m_actReceiveFile);
     m_actReceiveFile->setChecked(false);
   }
+  m_transferMessage = message; // Shown until the next transfer
   updateStatus();
-  m_labelCount->setText(message + "  " + m_labelCount->text());
+}
+
+/// The status line message at the end of a receive into m_receiveDir
+QString
+CFrmRs232Session::receivedSummary(const QString& protocol, bool done, const QString& error, bool cancelled)
+{
+  const QString dir   = QDir::toNativeSeparators(m_receiveDir);
+  const QString saved = m_receivedNames.isEmpty()
+                          ? QString()
+                          : tr(" (%1 file(s) saved in %2: %3)").arg(m_receivedNames.size()).arg(dir, m_receivedNames.join(", "));
+  QString message;
+  if (done) {
+    message =
+      tr("Received %1 file(s) with %2 in %3: %4").arg(m_receivedNames.size()).arg(protocol, dir, m_receivedNames.join(", "));
+  }
+  else if (!cancelled) {
+    message = tr("File transfer failed: %1").arg(error) + saved;
+  }
+  else {
+    message = tr("File transfer stopped") + saved;
+  }
+  if (!m_receiveErrors.isEmpty()) {
+    message += "  " + m_receiveErrors.join("  ");
+  }
+  return message;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Kermit
+//
+
+void
+CFrmRs232Session::sendFilesKermit(void)
+{
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  QList<CXmodemFile> files;
+  if (!readSendFiles(tr("Send files with Kermit"), files)) {
+    return;
+  }
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  writePort(m_kermitSend.start(files));
+  {
+    QSignalBlocker block(m_actSendFile);
+    m_actSendFile->setChecked(true);
+  }
+  m_xmodemTimer.start();
+  updateStatus();
+  m_view->setFocus();
+}
+
+void
+CFrmRs232Session::receiveFilesKermit(void)
+{
+  {
+    QSignalBlocker block(m_actReceiveFile);
+    m_actReceiveFile->setChecked(false);
+  }
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  const QString dir = QFileDialog::getExistingDirectory(this, tr("Receive files with Kermit into"));
+  const QFileInfo info(dir);
+  if (dir.isEmpty() || !info.isDir() || !info.isWritable()) {
+    if (!dir.isEmpty()) {
+      explorerstyle::setBadge(m_labelState, explorerstyle::State::Error, tr("Cannot write to %1").arg(dir));
+    }
+    return;
+  }
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  m_receiveDir = dir;
+  m_receivedNames.clear();
+  m_receiveErrors.clear();
+  {
+    QSignalBlocker block(m_actReceiveFile);
+    m_actReceiveFile->setChecked(true);
+  }
+  writePort(m_kermit.start()); // Nothing: the sender starts
+  m_xmodemTimer.start();
+  updateStatus();
+  m_view->setFocus();
+}
+
+void
+CFrmRs232Session::finishKermitReceive(void)
+{
+  m_xmodemTimer.stop();
+  saveReceivedFiles(m_kermit.takeFiles());
+  const QString message = receivedSummary("Kermit",
+                                          CKermitReceiver::State::Done == m_kermit.state(),
+                                          m_kermit.error(),
+                                          CKermitReceiver::State::Cancelled == m_kermit.state());
+  m_kermit.reset();
+  {
+    QSignalBlocker block(m_actReceiveFile);
+    m_actReceiveFile->setChecked(false);
+  }
+  m_transferMessage = message; // Shown until the next transfer
+  updateStatus();
+}
+
+void
+CFrmRs232Session::finishKermitSend(void)
+{
+  m_xmodemTimer.stop();
+  QString message;
+  switch (m_kermitSend.state()) {
+    case CKermitSender::State::Done:
+      message = tr("Sent %1 file(s) with Kermit (%2 bytes)").arg(m_kermitSend.fileCount()).arg(m_kermitSend.totalSize());
+      break;
+    case CKermitSender::State::Failed:
+      message = tr("File transfer failed: %1").arg(m_kermitSend.error());
+      break;
+    default:
+      message = tr("File transfer stopped");
+      break;
+  }
+  m_kermitSend.reset();
+  {
+    QSignalBlocker block(m_actSendFile);
+    m_actSendFile->setChecked(false);
+  }
+  m_transferMessage = message; // Shown until the next transfer
+  updateStatus();
 }
 
 void
@@ -1378,8 +1561,8 @@ CFrmRs232Session::finishZmodemSend(void)
     QSignalBlocker block(m_actSendFile);
     m_actSendFile->setChecked(false);
   }
+  m_transferMessage = message; // Shown until the next transfer
   updateStatus();
-  m_labelCount->setText(message + "  " + m_labelCount->text());
 }
 
 void
@@ -1405,8 +1588,8 @@ CFrmRs232Session::finishSendXmodem(void)
     QSignalBlocker block(m_actSendFile);
     m_actSendFile->setChecked(false);
   }
+  m_transferMessage = message; // Shown until the next transfer
   updateStatus();
-  m_labelCount->setText(message + "  " + m_labelCount->text());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1439,6 +1622,11 @@ CFrmRs232Session::toggleReceiveFile(void)
   if (m_zmodem.isActive()) {
     writePort(m_zmodem.cancel());
     finishZmodemReceive();
+    return;
+  }
+  if (m_kermit.isActive()) {
+    writePort(m_kermit.cancel());
+    finishKermitReceive();
     return;
   }
   receiveFile(false);
@@ -1499,6 +1687,26 @@ CFrmRs232Session::receiveFile(bool ymodem)
 void
 CFrmRs232Session::xmodemTick(void)
 {
+  if (m_kermit.isActive()) {
+    writePort(m_kermit.tick(XMODEM_TICK_MS));
+    if (m_kermit.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishKermitReceive();
+    }
+    return;
+  }
+  if (m_kermitSend.isActive()) {
+    writePort(m_kermitSend.tick(XMODEM_TICK_MS));
+    if (m_kermitSend.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishKermitSend();
+    }
+    return;
+  }
   if (m_zmodem.isActive()) {
     writePort(m_zmodem.tick(XMODEM_TICK_MS));
     saveReceivedFiles(m_zmodem.takeFiles());
@@ -1573,8 +1781,8 @@ CFrmRs232Session::finishReceiveFile(void)
       QSignalBlocker block(m_actReceiveFile);
       m_actReceiveFile->setChecked(false);
     }
+    m_transferMessage = message; // Shown until the next transfer
     updateStatus();
-    m_labelCount->setText(message + "  " + m_labelCount->text());
     return;
   }
 
@@ -1606,8 +1814,8 @@ CFrmRs232Session::finishReceiveFile(void)
     QSignalBlocker block(m_actReceiveFile);
     m_actReceiveFile->setChecked(false);
   }
+  m_transferMessage = message; // Shown until the next transfer
   updateStatus();
-  m_labelCount->setText(message + "  " + m_labelCount->text());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
