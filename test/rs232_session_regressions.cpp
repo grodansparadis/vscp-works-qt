@@ -400,6 +400,94 @@ main(int argc, char* argv[])
       check(peer.open(QIODevice::ReadWrite), "The test side opens again after YMODEM");
     }
 
+    // ZMODEM with sz and rz (lrzsz), when they are installed
+    const QString sz = QStandardPaths::findExecutable("sz");
+    const QString rz = QStandardPaths::findExecutable("rz");
+    QAction* receiveZmodem = action(&window, "Receive files with ZMODEM...");
+    QAction* sendZmodem    = action(&window, "Send files with ZMODEM...");
+    check((nullptr != receiveZmodem) && (nullptr != sendZmodem), "The ZMODEM actions exist");
+    if (!sz.isEmpty() && !rz.isEmpty() && (nullptr != receiveZmodem) && (nullptr != sendZmodem) &&
+        (nullptr != receive) && (nullptr != sendFile)) {
+      peer.close(); // sz and rz talk to the device side now
+
+      QDir base(dir.path());
+      for (const char* sub : { "zsrc", "zrecv", "zauto", "zrz" }) {
+        base.mkpath(sub);
+      }
+      const QString srcDir = dir.filePath("zsrc");
+      QByteArray big, small;
+      for (int i = 0; i < 70000; i++) {
+        big.append(static_cast<char>((i * 29 + (i >> 9)) & 0xff)); // All byte values, ZDLE and XON included
+      }
+      small = QByteArray("hello zmodem\r\n");
+      const struct
+      {
+        const char* name;
+        QByteArray data;
+      } files[] = { { "big.bin", big }, { "small.txt", small } };
+      for (const auto& f : files) {
+        QFile out(QDir(srcDir).filePath(f.name));
+        out.open(QIODevice::WriteOnly);
+        out.write(f.data);
+      }
+      auto readAll = [](const QString& path) {
+        QFile in(path);
+        in.open(QIODevice::ReadOnly);
+        return in.readAll();
+      };
+      auto runTool = [&](QProcess& tool, const QString& workDir, const QString& command, const char* what) {
+        tool.setWorkingDirectory(workDir);
+        startLrzsz(tool, socat, peerSide, command);
+        const bool ok = waitFor([&]() { return QProcess::NotRunning == tool.state(); }, 30000);
+        check(ok, what);
+        if (!ok) {
+          tool.kill();
+          tool.waitForFinished(1000);
+        }
+      };
+
+      // Receive from sz, started from the menu
+      answerFileDialog(dir.filePath("zrecv"));
+      receiveZmodem->trigger();
+      check(receive->isChecked(), "Receive file is on while receiving with ZMODEM");
+      {
+        QProcess tool;
+        runTool(tool, srcDir, QString("%1 -q big.bin small.txt").arg(sz), "sz sends two files");
+      }
+      check(waitFor([&]() { return !receive->isChecked(); }, 5000), "The ZMODEM receive ends");
+      check(big == readAll(QDir(dir.filePath("zrecv")).filePath("big.bin")), "ZMODEM: the big file is received exactly");
+      check(small == readAll(QDir(dir.filePath("zrecv")).filePath("small.txt")),
+            "ZMODEM: the small file is received exactly");
+      check(statusContains(&window, "Received 2 file(s) with ZMODEM"), "The status line lists the ZMODEM files");
+
+      // sz on the device starts the receive by itself (the folder is asked for)
+      answerFileDialog(dir.filePath("zauto"));
+      {
+        QProcess tool;
+        runTool(tool, srcDir, QString("%1 -q small.txt").arg(sz), "sz sends without Receive being pressed");
+      }
+      check(waitFor([&]() { return !receive->isChecked(); }, 5000), "The automatic ZMODEM receive ends");
+      check(small == readAll(QDir(dir.filePath("zauto")).filePath("small.txt")),
+            "ZMODEM auto start: the file is received");
+      check(!view->toPlainText().contains("B00000000"), "The ZMODEM start frame is not shown");
+
+      // Send to rz
+      answerFileDialog(QString("\"%1\" \"%2\"").arg(QDir(srcDir).filePath("big.bin"), QDir(srcDir).filePath("small.txt")));
+      sendZmodem->trigger();
+      check(sendFile->isChecked(), "Send file is on while sending with ZMODEM");
+      {
+        QProcess tool;
+        runTool(tool, dir.filePath("zrz"), QString("%1 -q").arg(rz), "rz receives two files");
+      }
+      check(waitFor([&]() { return !sendFile->isChecked(); }, 5000), "The ZMODEM send ends");
+      check(big == readAll(QDir(dir.filePath("zrz")).filePath("big.bin")), "ZMODEM send: rz got the big file exactly");
+      check(small == readAll(QDir(dir.filePath("zrz")).filePath("small.txt")),
+            "ZMODEM send: rz got the small file exactly");
+      check(statusContains(&window, "Sent 2 file(s) with ZMODEM"), "The status line says the ZMODEM files were sent");
+
+      check(peer.open(QIODevice::ReadWrite), "The test side opens again after ZMODEM");
+    }
+
     // The device goes away
     peer.close();
     pair.kill();

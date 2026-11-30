@@ -238,6 +238,7 @@ CFrmRs232Session::CFrmRs232Session(QWidget* parent, json* pconn)
   : QDialog(parent)
   , m_view(nullptr)
   , m_actReceiveFile(nullptr)
+  , m_zmodemAutoPending(false)
   , m_actTheme(nullptr)
   , m_sendPos(0)
   , m_rxCount(0)
@@ -262,6 +263,8 @@ CFrmRs232Session::CFrmRs232Session(QWidget* parent, json* pconn)
   connect(&m_sendTimer, &QTimer::timeout, this, &CFrmRs232Session::sendFileChunk);
   m_xmodemTimer.setInterval(XMODEM_TICK_MS);
   connect(&m_xmodemTimer, &QTimer::timeout, this, &CFrmRs232Session::xmodemTick);
+  m_zmodemPump.setInterval(5);
+  connect(&m_zmodemPump, &QTimer::timeout, this, &CFrmRs232Session::zmodemPump);
 
   // Open the port right away, as minicom does
   QTimer::singleShot(0, this, &CFrmRs232Session::toggleConnection);
@@ -272,9 +275,10 @@ CFrmRs232Session::~CFrmRs232Session()
   m_sendTimer.stop();
   m_lineTimer.stop();
   m_xmodemTimer.stop();
-  if (m_port.isOpen() && (m_xmodem.isActive() || m_xmodemSend.isActive())) {
+  m_zmodemPump.stop();
+  if (m_port.isOpen() && (isReceiving() || m_xmodemSend.isActive() || m_zmodemSend.isActive())) {
     // Do not leave the other side waiting
-    m_port.write(m_xmodem.isActive() ? m_xmodem.cancel() : m_xmodemSend.cancel());
+    m_port.write(m_xmodem.cancel() + m_xmodemSend.cancel() + m_zmodem.cancel() + m_zmodemSend.cancel());
     m_port.waitForBytesWritten(100);
   }
   if (m_port.isOpen()) {
@@ -343,6 +347,7 @@ CFrmRs232Session::setupUi(void)
   sendMenu->addAction(tr("Send file with XMODEM..."), this, [this]() { sendFileXmodem(false); });
   sendMenu->addAction(tr("Send file with XMODEM-1K..."), this, [this]() { sendFileXmodem(true); });
   sendMenu->addAction(tr("Send files with YMODEM..."), this, &CFrmRs232Session::sendFilesYmodem);
+  sendMenu->addAction(tr("Send files with ZMODEM..."), this, &CFrmRs232Session::sendFilesZmodem);
   m_actSendFile->setMenu(sendMenu);
   m_actReceiveFile = toolbar->addAction(QIcon(":/page_down.png"), tr("Receive file"));
   m_actReceiveFile->setCheckable(true);
@@ -351,6 +356,7 @@ CFrmRs232Session::setupUi(void)
   QMenu* receiveMenu = new QMenu(this);
   receiveMenu->addAction(tr("Receive file with XMODEM..."), this, [this]() { receiveFile(false); });
   receiveMenu->addAction(tr("Receive files with YMODEM..."), this, [this]() { receiveFile(true); });
+  receiveMenu->addAction(tr("Receive files with ZMODEM..."), this, [this]() { receiveFilesZmodem(false); });
   m_actReceiveFile->setMenu(receiveMenu);
   toolbar->addSeparator();
 
@@ -576,6 +582,16 @@ CFrmRs232Session::closePort(const QString& reason)
     }
     finishSendXmodem();
   }
+  if (m_zmodem.isActive()) {
+    const QByteArray bytes = m_zmodem.cancel();
+    writePort(bytes);
+    finishZmodemReceive();
+  }
+  if (m_zmodemSend.isActive()) {
+    const QByteArray bytes = m_zmodemSend.cancel();
+    writePort(bytes);
+    finishZmodemSend();
+  }
   if (m_port.isOpen()) {
     m_port.close();
   }
@@ -666,11 +682,63 @@ CFrmRs232Session::readData(void)
     }
     return;
   }
-  if (m_capture.isOpen()) {
-    m_capture.write(data);
+  if (m_zmodem.isActive()) {
+    writePort(m_zmodem.feed(data));
+    saveReceivedFiles(m_zmodem.takeFiles());
+    if (m_zmodem.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishZmodemReceive();
+    }
+    return;
   }
-  showReceived(data);
+  if (m_zmodemSend.isActive()) {
+    writePort(m_zmodemSend.feed(data));
+    if (m_zmodemSend.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishZmodemSend();
+    }
+    return;
+  }
+
+  // A device that runs sz starts a ZMODEM transfer: receive it, as minicom does
+  qsizetype start = data.size();
+  const bool zmodemStart = detectZmodemStart(data, start);
+  const QByteArray shown = data.left(start); // The ZMODEM frame is not shown
+  if (m_capture.isOpen()) {
+    m_capture.write(shown);
+  }
+  showReceived(shown);
   updateStatus();
+  if (zmodemStart && !m_zmodemAutoPending) {
+    m_zmodemAutoPending = true;
+    QTimer::singleShot(0, this, [this]() { receiveFilesZmodem(true); });
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// detectZmodemStart
+//
+// True if data (with what came just before it) holds the ZRQINIT a ZMODEM
+// sender starts with ("**", ZDLE, "B00"). start is where it begins in data.
+
+bool
+CFrmRs232Session::detectZmodemStart(const QByteArray& data, qsizetype& start)
+{
+  static const QByteArray zrqinit("**\x18" "B00");
+  const QByteArray seen = m_zmodemSeen + data;
+  const qsizetype at    = seen.indexOf(zrqinit);
+  m_zmodemSeen          = seen.right(zrqinit.size() - 1);
+  if (at < 0) {
+    start = data.size();
+    return false;
+  }
+  m_zmodemSeen.clear();
+  start = std::max<qsizetype>(0, at - (seen.size() - data.size()));
+  return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -731,7 +799,7 @@ CFrmRs232Session::sendBytes(const QByteArray& data)
     explorerstyle::setBadge(m_labelState, explorerstyle::State::Disconnected, tr("Not connected - press Connect"));
     return;
   }
-  if (isSending() || m_xmodem.isActive()) {
+  if (isSending() || isReceiving()) {
     return; // Keys would be mixed into the file transfer
   }
   m_port.write(data);
@@ -863,8 +931,8 @@ CFrmRs232Session::updateStatus(void)
   m_actRts->setEnabled(m_port.isOpen() && (QSerialPort::HardwareControl != m_port.flowControl()));
   m_actBreak->setEnabled(m_port.isOpen());
   // One file transfer at a time
-  m_actSendFile->setEnabled((m_port.isOpen() && !m_xmodem.isActive()) || isSending());
-  m_actReceiveFile->setEnabled((m_port.isOpen() && !isSending()) || m_xmodem.isActive());
+  m_actSendFile->setEnabled((m_port.isOpen() && !isReceiving()) || isSending());
+  m_actReceiveFile->setEnabled((m_port.isOpen() && !isSending()) || isReceiving());
 
   QString count = tr("RX %1  TX %2").arg(m_rxCount).arg(m_txCount);
   if (m_sendTimer.isActive()) {
@@ -908,6 +976,31 @@ CFrmRs232Session::updateStatus(void)
     count = tr("Receiving %1 bytes (XMODEM%2)  ")
               .arg(m_xmodem.data().size())
               .arg(m_xmodem.crcMode() ? "-CRC" : "") +
+            count;
+  }
+  if (CZmodemSender::State::Waiting == m_zmodemSend.state()) {
+    count = tr("Waiting for the ZMODEM receiver  ") + count;
+  }
+  else if (m_zmodemSend.isActive() && (m_zmodemSend.fileIndex() < m_zmodemSend.fileCount())) {
+    count = tr("Sending %1 %2% (file %3 of %4, ZMODEM)  ")
+              .arg(m_zmodemSend.fileName())
+              .arg((0 == m_zmodemSend.size()) ? 100 : (100 * m_zmodemSend.sent() / m_zmodemSend.size()))
+              .arg(m_zmodemSend.fileIndex() + 1)
+              .arg(m_zmodemSend.fileCount()) +
+            count;
+  }
+  if (CZmodemReceiver::State::Receiving == m_zmodem.state()) {
+    const CXmodemFile& file = m_zmodem.current();
+    count = ((file.size >= 0) ? tr("Receiving %1 %2 of %3 bytes (ZMODEM)  ")
+                                  .arg(file.name)
+                                  .arg(file.data.size())
+                                  .arg(file.size)
+                              : tr("Receiving %1 %2 bytes (ZMODEM)  ").arg(file.name).arg(file.data.size())) +
+            count;
+  }
+  else if (m_zmodem.isActive()) {
+    count = (m_receivedNames.isEmpty() ? tr("Waiting for the ZMODEM sender  ")
+                                       : tr("Waiting for the next file (ZMODEM)  ")) +
             count;
   }
   if (m_capture.isOpen()) {
@@ -971,10 +1064,15 @@ CFrmRs232Session::toggleSendFile(void)
     finishSendXmodem();
     return;
   }
+  if (m_zmodemSend.isActive()) {
+    writePort(m_zmodemSend.cancel());
+    finishZmodemSend();
+    return;
+  }
 
   QSignalBlocker block(m_actSendFile);
   m_actSendFile->setChecked(false);
-  if (!m_port.isOpen() || m_xmodem.isActive()) {
+  if (!m_port.isOpen() || isReceiving()) {
     return;
   }
   if (!readSendFile(tr("Send file"), m_sendData)) {
@@ -1060,7 +1158,7 @@ CFrmRs232Session::readSendFile(const QString& title, QByteArray& data, QString* 
 void
 CFrmRs232Session::sendFileXmodem(bool use1k)
 {
-  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
     return;
   }
   QByteArray data;
@@ -1069,7 +1167,7 @@ CFrmRs232Session::sendFileXmodem(bool use1k)
     return;
   }
   // The file dialog may have taken a while
-  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
     return;
   }
   m_xmodemSendName = name;
@@ -1083,38 +1181,54 @@ CFrmRs232Session::sendFileXmodem(bool use1k)
   m_view->setFocus();
 }
 
-void
-CFrmRs232Session::sendFilesYmodem(void)
+///////////////////////////////////////////////////////////////////////////////
+// readSendFiles
+//
+// Ask for files to send and read them (false if none or one cannot be read).
+// The receiver gets the names without the path.
+
+bool
+CFrmRs232Session::readSendFiles(const QString& title, QList<CXmodemFile>& files)
 {
-  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
-    return;
-  }
-  const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Send files with YMODEM"));
+  const QStringList paths = QFileDialog::getOpenFileNames(this, title);
   if (paths.isEmpty()) {
-    return;
+    return false;
   }
-  QList<CXmodemFile> files;
+  files.clear();
   for (const QString& path : paths) {
     QFile file(path);
     if (file.size() > MAX_SEND_FILE) {
       explorerstyle::setBadge(m_labelState,
                               explorerstyle::State::Error,
                               tr("%1 is larger than 64 MB").arg(QFileInfo(path).fileName()));
-      return;
+      return false;
     }
     if (!file.open(QIODevice::ReadOnly)) {
       explorerstyle::setBadge(m_labelState,
                               explorerstyle::State::Error,
                               tr("Cannot open %1: %2").arg(path, file.errorString()));
-      return;
+      return false;
     }
     CXmodemFile item;
-    item.name = QFileInfo(path).fileName(); // The receiver gets the name without the path
+    item.name = QFileInfo(path).fileName();
     item.data = file.readAll();
     files.append(item);
   }
+  return true;
+}
+
+void
+CFrmRs232Session::sendFilesYmodem(void)
+{
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  QList<CXmodemFile> files;
+  if (!readSendFiles(tr("Send files with YMODEM"), files)) {
+    return;
+  }
   // The file dialog may have taken a while
-  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
     return;
   }
   m_xmodemSend.startYmodem(files);
@@ -1125,6 +1239,147 @@ CFrmRs232Session::sendFilesYmodem(void)
   m_xmodemTimer.start();
   updateStatus();
   m_view->setFocus();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// ZMODEM
+//
+
+void
+CFrmRs232Session::sendFilesZmodem(void)
+{
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  QList<CXmodemFile> files;
+  if (!readSendFiles(tr("Send files with ZMODEM"), files)) {
+    return;
+  }
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  writePort(m_zmodemSend.start(files)); // "rz" and ZRQINIT: starts rz on a shell
+  {
+    QSignalBlocker block(m_actSendFile);
+    m_actSendFile->setChecked(true);
+  }
+  m_xmodemTimer.start();
+  m_zmodemPump.start();
+  updateStatus();
+  m_view->setFocus();
+}
+
+/// Keep the port fed while ZMODEM streams data
+void
+CFrmRs232Session::zmodemPump(void)
+{
+  if (!m_zmodemSend.isActive()) {
+    m_zmodemPump.stop();
+    return;
+  }
+  if (m_zmodemSend.wantsToSend() && m_port.isOpen() && (m_port.bytesToWrite() < 16384)) {
+    writePort(m_zmodemSend.pull(8192));
+  }
+}
+
+void
+CFrmRs232Session::receiveFilesZmodem(bool automatic)
+{
+  m_zmodemAutoPending = false;
+  {
+    QSignalBlocker block(m_actReceiveFile);
+    m_actReceiveFile->setChecked(false);
+  }
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  const QString dir = QFileDialog::getExistingDirectory(
+    this, automatic ? tr("The device sends files with ZMODEM: save them in") : tr("Receive files with ZMODEM into"));
+  const QFileInfo info(dir);
+  if (dir.isEmpty() || !info.isDir() || !info.isWritable()) {
+    if (!dir.isEmpty()) {
+      explorerstyle::setBadge(m_labelState, explorerstyle::State::Error, tr("Cannot write to %1").arg(dir));
+    }
+    if (automatic) {
+      writePort(CZmodemCodec::cancelSequence()); // Tell the sender we do not want them
+    }
+    return;
+  }
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
+    return;
+  }
+  m_receiveDir = dir;
+  m_receivedNames.clear();
+  m_receiveErrors.clear();
+  {
+    QSignalBlocker block(m_actReceiveFile);
+    m_actReceiveFile->setChecked(true);
+  }
+  writePort(m_zmodem.start()); // ZRINIT: the sender goes on
+  m_xmodemTimer.start();
+  updateStatus();
+  m_view->setFocus();
+}
+
+void
+CFrmRs232Session::finishZmodemReceive(void)
+{
+  m_xmodemTimer.stop();
+  saveReceivedFiles(m_zmodem.takeFiles());
+  const QString dir   = QDir::toNativeSeparators(m_receiveDir);
+  const QString saved = m_receivedNames.isEmpty()
+                          ? QString()
+                          : tr(" (%1 file(s) saved in %2: %3)").arg(m_receivedNames.size()).arg(dir, m_receivedNames.join(", "));
+  QString message;
+  switch (m_zmodem.state()) {
+    case CZmodemReceiver::State::Done:
+      message = tr("Received %1 file(s) with ZMODEM in %2: %3")
+                  .arg(m_receivedNames.size())
+                  .arg(dir, m_receivedNames.join(", "));
+      break;
+    case CZmodemReceiver::State::Failed:
+      message = tr("File transfer failed: %1").arg(m_zmodem.error()) + saved;
+      break;
+    default:
+      message = tr("File transfer stopped") + saved;
+      break;
+  }
+  if (!m_receiveErrors.isEmpty()) {
+    message += "  " + m_receiveErrors.join("  ");
+  }
+  m_zmodem.reset();
+  {
+    QSignalBlocker block(m_actReceiveFile);
+    m_actReceiveFile->setChecked(false);
+  }
+  updateStatus();
+  m_labelCount->setText(message + "  " + m_labelCount->text());
+}
+
+void
+CFrmRs232Session::finishZmodemSend(void)
+{
+  m_xmodemTimer.stop();
+  m_zmodemPump.stop();
+  QString message;
+  switch (m_zmodemSend.state()) {
+    case CZmodemSender::State::Done:
+      message = tr("Sent %1 file(s) with ZMODEM (%2 bytes)").arg(m_zmodemSend.fileCount()).arg(m_zmodemSend.totalSize());
+      break;
+    case CZmodemSender::State::Failed:
+      message = tr("File transfer failed: %1").arg(m_zmodemSend.error());
+      break;
+    default:
+      message = tr("File transfer stopped");
+      break;
+  }
+  m_zmodemSend.reset();
+  {
+    QSignalBlocker block(m_actSendFile);
+    m_actSendFile->setChecked(false);
+  }
+  updateStatus();
+  m_labelCount->setText(message + "  " + m_labelCount->text());
 }
 
 void
@@ -1181,6 +1436,11 @@ CFrmRs232Session::toggleReceiveFile(void)
     finishReceiveFile();
     return;
   }
+  if (m_zmodem.isActive()) {
+    writePort(m_zmodem.cancel());
+    finishZmodemReceive();
+    return;
+  }
   receiveFile(false);
 }
 
@@ -1189,7 +1449,7 @@ CFrmRs232Session::receiveFile(bool ymodem)
 {
   QSignalBlocker block(m_actReceiveFile);
   m_actReceiveFile->setChecked(false);
-  if (!m_port.isOpen() || isSending() || m_xmodem.isActive()) {
+  if (!m_port.isOpen() || isSending() || isReceiving()) {
     return;
   }
   if (ymodem) {
@@ -1239,6 +1499,27 @@ CFrmRs232Session::receiveFile(bool ymodem)
 void
 CFrmRs232Session::xmodemTick(void)
 {
+  if (m_zmodem.isActive()) {
+    writePort(m_zmodem.tick(XMODEM_TICK_MS));
+    saveReceivedFiles(m_zmodem.takeFiles());
+    if (m_zmodem.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishZmodemReceive();
+    }
+    return;
+  }
+  if (m_zmodemSend.isActive()) {
+    writePort(m_zmodemSend.tick(XMODEM_TICK_MS));
+    if (m_zmodemSend.isActive()) {
+      updateStatus();
+    }
+    else {
+      finishZmodemSend();
+    }
+    return;
+  }
   if (m_xmodemSend.isActive()) {
     writePort(m_xmodemSend.tick(XMODEM_TICK_MS));
     if (m_xmodemSend.isActive()) {
@@ -1339,11 +1620,16 @@ CFrmRs232Session::finishReceiveFile(void)
 void
 CFrmRs232Session::saveYmodemFiles(void)
 {
-  if (!m_xmodem.ymodem()) {
-    return;
+  if (m_xmodem.ymodem()) {
+    saveReceivedFiles(m_xmodem.takeFiles());
   }
+}
+
+void
+CFrmRs232Session::saveReceivedFiles(const QList<CXmodemFile>& files)
+{
   const QDir dir(m_receiveDir);
-  for (const CXmodemFile& file : m_xmodem.takeFiles()) {
+  for (const CXmodemFile& file : files) {
     QString name = QFileInfo(QString(file.name).replace('\\', '/')).fileName();
     if (name.isEmpty() || ("." == name) || (".." == name)) {
       name = "received.bin";

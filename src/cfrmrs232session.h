@@ -30,6 +30,7 @@
 
 #include "rs232terminal.h"
 #include "rs232xmodem.h"
+#include "rs232zmodem.h"
 
 #include <QDialog>
 #include <QFile>
@@ -111,6 +112,9 @@ private slots:
   void sendFilesYmodem(void);
   void toggleReceiveFile(void);
   void receiveFile(bool ymodem);
+  void sendFilesZmodem(void);
+  void receiveFilesZmodem(bool automatic);
+  void zmodemPump(void);
   void xmodemTick(void);
   void portSettings(void);
   void toggleTheme(void);
@@ -129,9 +133,18 @@ private:
   void writePort(const QByteArray& data);
   void finishReceiveFile(void);
   void saveYmodemFiles(void);
+  void saveReceivedFiles(const QList<CXmodemFile>& files);
   void finishSendXmodem(void);
+  void finishZmodemReceive(void);
+  void finishZmodemSend(void);
+  bool detectZmodemStart(const QByteArray& data, qsizetype& start);
+  bool readSendFiles(const QString& title, QList<CXmodemFile>& files);
+  bool isReceiving(void) const { return m_xmodem.isActive() || m_zmodem.isActive(); }
   bool readSendFile(const QString& title, QByteArray& data, QString* name = nullptr);
-  bool isSending(void) const { return m_sendTimer.isActive() || m_xmodemSend.isActive(); }
+  bool isSending(void) const
+  {
+    return m_sendTimer.isActive() || m_xmodemSend.isActive() || m_zmodemSend.isActive();
+  }
 
   json m_conn;
   QSerialPort m_port;
@@ -157,10 +170,15 @@ private:
 
   QTimer m_lineTimer; ///< Polls the modem lines
   QTimer m_sendTimer; ///< Sends a file in chunks
-  QTimer m_xmodemTimer; ///< Timeouts of an XMODEM receive or send
+  QTimer m_xmodemTimer; ///< Timeouts of an XMODEM, YMODEM or ZMODEM transfer
+  QTimer m_zmodemPump;  ///< Feeds the port while ZMODEM streams data
 
   CXmodemReceiver m_xmodem;
   CXmodemSender m_xmodemSend;
+  CZmodemReceiver m_zmodem;
+  CZmodemSender m_zmodemSend;
+  QByteArray m_zmodemSeen; ///< Last received bytes, to find a ZMODEM start in them
+  bool m_zmodemAutoPending; ///< A ZMODEM start was seen; the folder is being asked for
   QString m_xmodemSendName; ///< File name of an XMODEM send
   QSaveFile m_receiveFile; ///< Where an XMODEM receive is saved
   QString m_receiveDir;     ///< Where the files of a YMODEM receive are saved

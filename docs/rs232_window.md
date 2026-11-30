@@ -45,8 +45,8 @@ The toolbar works like the toolbars in the other windows: flat buttons that ligh
 | DTR, RTS | Set or clear the modem control lines. Both are set when the port opens; RTS is controlled by the port when hardware flow control is used. |
 | Break | Send a break (250 ms). |
 | Capture | Save everything received to a file. The raw bytes are appended to the file you choose. Click again to stop. |
-| Send file | Click to send a file as it is, without a transfer protocol (up to 64 MB). The arrow next to it also offers **Send file with XMODEM...**, **Send file with XMODEM-1K...** and **Send files with YMODEM...**, see [Sending files](#sending-files-xmodem-and-ymodem). The progress is shown in the status line; click again to stop. |
-| Receive file | Click to receive a file with XMODEM. The arrow next to it also offers **Receive files with YMODEM...**. See [Receiving files](#receiving-files-xmodem-and-ymodem). Click again to stop. |
+| Send file | Click to send a file as it is, without a transfer protocol (up to 64 MB). The arrow next to it also offers **Send file with XMODEM...**, **Send file with XMODEM-1K...**, **Send files with YMODEM...** and **Send files with ZMODEM...**, see [Sending files](#sending-files-xmodem-and-ymodem) and [ZMODEM](#zmodem). The progress is shown in the status line; click again to stop. |
+| Receive file | Click to receive a file with XMODEM. The arrow next to it also offers **Receive files with YMODEM...** and **Receive files with ZMODEM...**. See [Receiving files](#receiving-files-xmodem-and-ymodem) and [ZMODEM](#zmodem). Click again to stop. |
 | Settings (gear) | Change the port and terminal settings for this window. Edit the connection to keep them. |
 | Dark theme / Light theme | Switch the window between the dark and light theme. The choice is remembered for the connection, and the default for new connections is set in the main settings. |
 | Help (i) | This page (F1). |
@@ -84,6 +84,23 @@ XMODEM has no file length, so the last block is padded to 128 or 1024 bytes, usu
 - Files are cut to the size the sender gave, so there is no padding.
 - YMODEM always uses CRC; 128 and 1024 byte blocks both work.
 - The status line shows the file being received and how much of it has arrived, and at the end the names of the files that were saved. If the transfer fails, the files that were complete before it failed are kept.
+
+## ZMODEM
+
+ZMODEM is the fastest of the protocols and the one `sz` and `rz` (lrzsz) use by default. It sends one or more files with their names and exact sizes, streams the data without waiting for each block to be acknowledged, uses CRC-32, and when data is damaged the receiver asks for it again from the last good position.
+
+**Receiving.** Run `sz file1 file2` on the device. The window notices the start of the transfer by itself and asks for the folder to save the files in, as minicom does; press Cancel to refuse the files (the sender is told to stop). You can also start it with **Receive files with ZMODEM...** (the arrow next to **Receive file**) before or after running `sz`.
+
+- Each file is saved under the name the sender gave, without any folders in it, as soon as it is complete. A file that is already there is not overwritten: the new one gets ` (1)`, ` (2)` ... added to its name.
+- If the transfer fails, the files that were complete before it failed are kept.
+- Files of up to 64 MB are received; a larger file is skipped and the next one is received.
+
+**Sending.** Select **Send files with ZMODEM...** (the arrow next to **Send file**) and choose the files. The window sends `rz` followed by Enter first, so on a device with a shell the receiver starts by itself; otherwise start `rz` (or the "receive ZMODEM" command of the device) yourself within a minute.
+
+- CRC-32 is used when the receiver can, else CRC-16. When the receiver says it has a small buffer, the data is sent in pieces of that size and each piece waits for the receiver's answer.
+- Only the file name is sent, not the folder. Files of up to 64 MB can be sent.
+
+While a ZMODEM transfer runs, what the device sends is not shown or captured and what you type is not sent. Click **Send file** or **Receive file** to stop it; the other side is told to stop too.
 
 ## Status line
 
