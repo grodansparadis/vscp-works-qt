@@ -63,6 +63,7 @@ class QMenuBar;
 class QPushButton;
 class QTextEdit;
 class QTextBrowser;
+class QSplitter;
 class QToolBar;
 class QVBoxLayout;
 class QAction;
@@ -586,6 +587,10 @@ private:
   QGroupBox* m_txGroupBox;
   QGroupBox* m_formGroupBox;
   QTextBrowser* m_infoArea;
+
+  // Draggable separators: receive list | info area, and receive | transmit
+  QSplitter* m_rxInfoSplitter;
+  QSplitter* m_rxTxSplitter;
 
   QLabel* m_labels[NumGridRows];
   QLineEdit* m_lineEdits[NumGridRows];

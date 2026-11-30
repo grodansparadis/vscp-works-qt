@@ -69,6 +69,8 @@
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QKeySequence>
+#include <QSettings>
+#include <QSplitter>
 #include <QStandardPaths>
 #include <QTableView>
 #include <QTableWidgetItem>
@@ -80,6 +82,10 @@
 #include <algorithm>
 #include <cstring>
 #include <utility>
+
+// QSettings keys for the session window separator positions
+#define SESSION_RXINFO_SPLITTER_KEY "session/rxInfoSplitter"
+#define SESSION_RXTX_SPLITTER_KEY   "session/rxTxSplitter"
 
 // ----------------------------------------------------------------------------
 
@@ -137,6 +143,10 @@ CFrmSession::CFrmSession(QWidget* parent, json* pconn)
   m_darkTheme = QCoreApplication::instance()->property("defaultDarkTheme").toBool();
 
   // Poll timer – started only when the interface requires polling
+  // Created by createRxGroupBox() and the constructor layout code
+  m_rxInfoSplitter = nullptr;
+  m_rxTxSplitter   = nullptr;
+
   m_pollTimer = new QTimer(this);
   m_pollTimer->setTimerType(Qt::PreciseTimer);
   connect(m_pollTimer, &QTimer::timeout, this, &CFrmSession::pollForEvents);
@@ -224,10 +234,31 @@ CFrmSession::CFrmSession(QWidget* parent, json* pconn)
   QVBoxLayout* mainLayout = new QVBoxLayout;
   mainLayout->setMenuBar(m_menuBar);
   mainLayout->addWidget(m_toolBar);
-  mainLayout->addWidget(m_gridGroupBox, 6);
-  mainLayout->addWidget(m_txGroupBox, 3);
+
+  // Resizable separator between the receive and transmit sections
+  m_rxTxSplitter = new QSplitter(Qt::Vertical);
+  m_rxTxSplitter->setChildrenCollapsible(false);
+  m_rxTxSplitter->addWidget(m_gridGroupBox);
+  m_rxTxSplitter->addWidget(m_txGroupBox);
+  m_rxTxSplitter->setStretchFactor(0, 2);
+  m_rxTxSplitter->setStretchFactor(1, 1);
+  m_rxTxSplitter->setSizes({ 500, 250 });
+  mainLayout->addWidget(m_rxTxSplitter, 1);
 
   setLayout(mainLayout);
+
+  // Restore separator positions from the last session window
+  {
+    QSettings settings;
+    QByteArray state = settings.value(SESSION_RXINFO_SPLITTER_KEY).toByteArray();
+    if (!state.isEmpty()) {
+      m_rxInfoSplitter->restoreState(state);
+    }
+    state = settings.value(SESSION_RXTX_SPLITTER_KEY).toByteArray();
+    if (!state.isEmpty()) {
+      m_rxTxSplitter->restoreState(state);
+    }
+  }
   applyTheme();
 
   /*!
@@ -281,6 +312,13 @@ CFrmSession::~CFrmSession()
 {
   // Autosave TX data
   saveTxOnExit();
+
+  // Remember separator positions for the next session window
+  if ((nullptr != m_rxInfoSplitter) && (nullptr != m_rxTxSplitter)) {
+    QSettings settings;
+    settings.setValue(SESSION_RXINFO_SPLITTER_KEY, m_rxInfoSplitter->saveState());
+    settings.setValue(SESSION_RXTX_SPLITTER_KEY, m_rxTxSplitter->saveState());
+  }
 
   // Make sure we are disconnected
   doDisconnectFromRemoteHost();
@@ -844,14 +882,6 @@ CFrmSession::createRxGroupBox()
   m_rxTable->horizontalHeader()->setStretchLastSection(true);
   m_rxTable->setHorizontalHeaderLabels(headers);
 
-  layout->addWidget(m_rxTable,
-                    0,
-                    0,
-                    1,
-                    4); //  fromRow, fromColumn, rowSpan, columnSpan
-
-  m_rxTable->show();
-
   m_infoArea = new QTextBrowser;
   m_infoArea->setAcceptRichText(true);
   m_infoArea->setOpenLinks(true);
@@ -859,16 +889,16 @@ CFrmSession::createRxGroupBox()
   QColor grey(Qt::red);
   m_infoArea->setTextBackgroundColor(grey);
 
-  layout->addWidget(m_infoArea,
-                    0,
-                    4,
-                    1,
-                    2); //  fromRow, fromColumn, rowSpan, columnSpan
-  layout->setColumnMinimumWidth(4, 350);
+  // Resizable separator between the event list and the info area
+  m_rxInfoSplitter = new QSplitter(Qt::Horizontal);
+  m_rxInfoSplitter->setChildrenCollapsible(false);
+  m_rxInfoSplitter->addWidget(m_rxTable);
+  m_rxInfoSplitter->addWidget(m_infoArea);
+  m_rxInfoSplitter->setStretchFactor(0, 3);
+  m_rxInfoSplitter->setStretchFactor(1, 1);
+  m_rxInfoSplitter->setSizes({ 850, 350 });
 
-  // 30 10
-  layout->setColumnStretch(0, 30);
-  layout->setColumnStretch(1, 10);
+  layout->addWidget(m_rxInfoSplitter, 0, 0);
   m_gridGroupBox->setLayout(layout);
 }
 

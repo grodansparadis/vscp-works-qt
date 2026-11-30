@@ -10,6 +10,8 @@ The window has three parts:
 - **Info area** (top right) - Details for the selected event(s), see below.
 - **Transmit list** (bottom) - Events that you have prepared for sending.
 
+Drag the separator between the receive list and the info area to change their widths, and the separator between the receive and transmit sections to change their heights. The positions are remembered and used for the next session window you open.
+
 ## Toolbar
 
 | Item | Description |
