@@ -106,6 +106,11 @@ CDlgNewConnection::addConnectionItems(void)
   QListWidgetItem* itemSocketcan = new QListWidgetItem(iconSocketcan, QString::fromUtf8("Socketcan"), nullptr, static_cast<int>(CVscpClient::connType::SOCKETCAN));
   ui->listWidgetConnectionTypes->addItem(itemSocketcan);
   itemSocketcan->setToolTip("VSCP over socketcan");
+
+  QListWidgetItem* itemRawCan =
+    new QListWidgetItem(iconSocketcan, QString::fromUtf8("Raw CAN"), nullptr, VSCPWORKS_NEWCONN_RAWCAN);
+  itemRawCan->setToolTip(tr("SocketCAN raw frame session: any CAN and CAN FD frames, not only VSCP"));
+  ui->listWidgetConnectionTypes->addItem(itemRawCan);
 #endif
 
   const QIcon iconTcpIp      = QIcon::fromTheme("network-transmit-receive", QIcon(":add.png"));
@@ -117,6 +122,11 @@ CDlgNewConnection::addConnectionItems(void)
   QListWidgetItem* itemMqtt = new QListWidgetItem(iconMqtt, QString::fromUtf8("MQTT"), nullptr, static_cast<int>(CVscpClient::connType::MQTT));
   ui->listWidgetConnectionTypes->addItem(itemMqtt);
   itemMqtt->setToolTip("VSCP over MQTT");
+
+  QListWidgetItem* itemRawMqtt =
+    new QListWidgetItem(iconMqtt, QString::fromUtf8("Raw MQTT"), nullptr, VSCPWORKS_NEWCONN_RAWMQTT);
+  itemRawMqtt->setToolTip(tr("MQTT explorer: any topics and payloads, not only VSCP"));
+  ui->listWidgetConnectionTypes->addItem(itemRawMqtt);
 
   const QIcon iconWs1      = QIcon::fromTheme("network-transmit-receive", QIcon(":add.png"));
   QListWidgetItem* itemWs1 = new QListWidgetItem(iconWs1, QString::fromUtf8("Websocket WS1"), nullptr, static_cast<int>(CVscpClient::connType::WS1));
@@ -141,6 +151,7 @@ CDlgNewConnection::addConnectionItems(void)
   const QIcon iconLevel2      = QIcon::fromTheme("network-transmit-receive", QIcon(":add.png"));
   QListWidgetItem* itemLevel2 = new QListWidgetItem(iconLevel2, QString::fromUtf8("Level II driver"), nullptr, static_cast<int>(CVscpClient::connType::LEVEL2));
   ui->listWidgetConnectionTypes->addItem(itemLevel2);
+  itemLevel2->setToolTip("Load and use a VSCP Level II driver (vscpl2drv-*)");
 
   // Bluetooth LE (handled by VSCP Works, see cdlgconnsettingsble.h)
   QListWidgetItem* itemBle = new QListWidgetItem(iconLevel2, QString::fromUtf8("Bluetooth LE"), nullptr, VSCPWORKS_CONNTYPE_BLE);
@@ -152,7 +163,6 @@ CDlgNewConnection::addConnectionItems(void)
     new QListWidgetItem(iconLevel2, QString::fromUtf8("Raw RS-232"), nullptr, VSCPWORKS_CONNTYPE_RS232);
   itemRs232->setToolTip(tr("Serial port terminal (like minicom), no VSCP protocol"));
   ui->listWidgetConnectionTypes->addItem(itemRs232);
-  itemLevel2->setToolTip("Load and use a VSCP Level II driver (vscpl2drv-*)");
 }
 
 ///////////////////////////////////////////////////////////////////////////////

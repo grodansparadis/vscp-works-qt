@@ -134,7 +134,9 @@ private slots:
 #endif
     void newSession();
     void newMqttExplorer();
+    void newRawMqttConnection();
     void newRawCanSession();
+    void newRawCanConnection();
     void newBleSession();
     void newBleConnection();
     void newRs232Session();

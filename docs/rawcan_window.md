@@ -7,7 +7,7 @@ The CAN raw explorer works with plain CAN frames instead of VSCP events. Use it 
 There are three ways to open a CAN raw explorer window:
 
 - Right-click on a **Socketcan** connection in the main window connection tree and select `CAN raw explorer`. The SocketCAN device of that connection is used.
-- Right-click on the **Raw CAN Connections** item in the connection tree and select `Add new raw CAN connection...`. A raw CAN connection holds the SocketCAN device name (for example `vcan0` or `can0`), a response timeout, option flags and receive filters. Raw CAN connections can be tested with the `Test connection` button in the dialog.
+- Right-click on the **Raw CAN Connections** item in the connection tree and select `Add new raw CAN connection...`, or choose **Raw CAN** in the `File/New connection...` dialog. A raw CAN connection holds the SocketCAN device name (for example `vcan0` or `can0`), a response timeout, option flags and receive filters. Raw CAN connections can be tested with the `Test connection` button in the dialog.
 - Select `SocketCAN frame session...` in the main window **File** menu or on the toolbar.
 
 The window title shows the CAN interface that is used, for example `CAN frame session - can0`.

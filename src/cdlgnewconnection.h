@@ -38,6 +38,16 @@ namespace Ui {
 class CDlgNewConnection;
 }
 
+/*!
+  Selection ids of the raw connection types in the new connection dialog.
+  They are only used to tell what was selected: a raw MQTT connection is
+  stored as an MQTT connection and a raw CAN connection as a SocketCAN
+  connection, both with "raw": true. (100 and 101 are Bluetooth LE and raw
+  RS-232, see cdlgconnsettingsble.h and cdlgconnsettingsrs232.h.)
+*/
+constexpr int VSCPWORKS_NEWCONN_RAWMQTT = 102;
+constexpr int VSCPWORKS_NEWCONN_RAWCAN  = 103;
+
 
 class CDlgNewConnection : public QDialog
 {

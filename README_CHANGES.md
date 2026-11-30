@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- New connection dialog (`File/New connection...`): **Raw MQTT** and **Raw CAN** can be chosen there too; they could only be added from the connection tree. The new connection is opened in the MQTT raw explorer or the CAN raw explorer, as when it is added from the tree
 - RS-232 terminal window: **Receive file** receives a file with XMODEM (checksum, CRC and 1K blocks; damaged blocks are asked for again, the file is only written when the transfer succeeds). Tests rs232_xmodem_regressions and a transfer from `sx` (lrzsz) in rs232_session_regressions
 - RS-232 terminal window: the toolbar uses flat toolbar buttons with icons, as in the other windows, and fits the window, so **Settings**, the **Dark theme/Light theme** button and **Help** are no longer cut off (they were hidden at the default size). Buttons that do not fit are under » at the end of the toolbar
 - Session window: the separator between the receive list and the info area, and the one between the receive and transmit sections, can be dragged; their positions are kept for the next session window

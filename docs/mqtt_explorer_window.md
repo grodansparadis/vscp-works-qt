@@ -5,7 +5,7 @@ The MQTT raw explorer is a general MQTT tool. It shows any MQTT traffic on a bro
 ## Opening the window
 
 - Right-click on an **MQTT** connection in the main window connection tree and select `MQTT raw explorer`. The broker, credentials and TLS settings of that connection are used.
-- Right-click on the **Raw MQTT Connections** item in the connection tree and select `Add new raw MQTT connection...`. A raw MQTT connection holds broker URL, port, username/password, keepalive, TLS/SSL settings and lists of topics to subscribe and publish to. The `Test...` button checks that the broker can be reached.
+- Right-click on the **Raw MQTT Connections** item in the connection tree and select `Add new raw MQTT connection...`, or choose **Raw MQTT** in the `File/New connection...` dialog. A raw MQTT connection holds broker URL, port, username/password, keepalive, TLS/SSL settings and lists of topics to subscribe and publish to. The `Test...` button checks that the broker can be reached.
 - Select `MQTT raw explorer window...` in the main window **File** menu or on the toolbar.
 
 ## Connecting

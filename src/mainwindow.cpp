@@ -1144,6 +1144,12 @@ MainWindow::openConnectionSettingsDialog(CVscpClient::connType type)
       else if (VSCPWORKS_CONNTYPE_RS232 == static_cast<int>(type)) {
         newRs232Connection();
       }
+      else if (VSCPWORKS_NEWCONN_RAWMQTT == static_cast<int>(type)) {
+        newRawMqttConnection();
+      }
+      else if (VSCPWORKS_NEWCONN_RAWCAN == static_cast<int>(type)) {
+        newRawCanConnection();
+      }
       break;
   }
 }
@@ -2912,6 +2918,38 @@ MainWindow::newSession()
 }
 }
 
+///////////////////////////////////////////////////////////////////////////////
+// newRawMqttConnection
+//
+// A new raw MQTT connection (an MQTT connection with "raw": true), opened in
+// the MQTT explorer when it is saved
+
+void
+MainWindow::newRawMqttConnection()
+{
+  executeConnectionDialog<CDlgConnSettingsMqtt>(this, nullptr, [this](json& conn) {
+    conn["ui"]["highlight"] = "purple";
+    conn["raw"] = true;
+
+    if (!saveNewConnection(conn, m_topitem_rawmqtt)) {
+      return false;
+    }
+
+    CFrmMqttExplorer* w = new CFrmMqttExplorer(this, &conn);
+    connect(w,
+            &CFrmMqttExplorer::connectionThemeChanged,
+            this,
+            &MainWindow::updateConnectionTheme);
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
+    w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+    w->setWindowFlags(Qt::Window);
+    w->show();
+    w->raise();
+    w->activateWindow();
+    return true;
+  });
+}
+
 /////////////////////////////////////////////////////////////////////////////////
 // newMqttExplorer
 //
@@ -2923,27 +2961,7 @@ MainWindow::newMqttExplorer()
   itemList = m_connTreeTable->selectedItems();
 
   if (itemList.isEmpty() || (itemList.size() == 1 && nullptr != itemList.first() && nullptr == itemList.first()->parent())) {
-    executeConnectionDialog<CDlgConnSettingsMqtt>(this, nullptr, [this](json& conn) {
-      conn["ui"]["highlight"] = "purple";
-      conn["raw"] = true;
-
-      if (!saveNewConnection(conn, m_topitem_rawmqtt)) {
-        return false;
-      }
-
-      CFrmMqttExplorer* w = new CFrmMqttExplorer(this, &conn);
-      connect(w,
-              &CFrmMqttExplorer::connectionThemeChanged,
-              this,
-              &MainWindow::updateConnectionTheme);
-      w->setAttribute(Qt::WA_DeleteOnClose, true);
-      w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
-      w->setWindowFlags(Qt::Window);
-      w->show();
-      w->raise();
-      w->activateWindow();
-      return true;
-    });
+    newRawMqttConnection();
     return;
   }
 
@@ -3001,6 +3019,40 @@ MainWindow::newMqttExplorer()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// newRawCanConnection
+//
+// A new raw CAN connection (a SocketCAN connection with "raw": true), opened in
+// the raw CAN session window when it is saved
+
+void
+MainWindow::newRawCanConnection()
+{
+#if defined(__linux__)
+  executeConnectionDialog<CDlgConnSettingsSocketCan>(this, nullptr, [this](json& conn) {
+    conn["ui"]["highlight"] = "purple";
+    conn["raw"] = true;
+
+    if (!saveNewConnection(conn, m_topitem_rawcan)) {
+      return false;
+    }
+
+    CFrmRawCanSession* w = new CFrmRawCanSession(this, &conn);
+    connect(w,
+            &CFrmRawCanSession::connectionThemeChanged,
+            this,
+            &MainWindow::updateConnectionTheme);
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
+    w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+    w->setWindowFlags(Qt::Window);
+    w->show();
+    w->raise();
+    w->activateWindow();
+    return true;
+  });
+#endif
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // newRawCanSession
 //
 
@@ -3011,27 +3063,7 @@ MainWindow::newRawCanSession()
   QList<QTreeWidgetItem*> itemList = m_connTreeTable->selectedItems();
 
   if (itemList.isEmpty() || (itemList.size() == 1 && nullptr != itemList.first() && nullptr == itemList.first()->parent())) {
-    executeConnectionDialog<CDlgConnSettingsSocketCan>(this, nullptr, [this](json& conn) {
-      conn["ui"]["highlight"] = "purple";
-      conn["raw"] = true;
-
-      if (!saveNewConnection(conn, m_topitem_rawcan)) {
-        return false;
-      }
-
-      CFrmRawCanSession* w = new CFrmRawCanSession(this, &conn);
-      connect(w,
-              &CFrmRawCanSession::connectionThemeChanged,
-              this,
-              &MainWindow::updateConnectionTheme);
-      w->setAttribute(Qt::WA_DeleteOnClose, true);
-      w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
-      w->setWindowFlags(Qt::Window);
-      w->show();
-      w->raise();
-      w->activateWindow();
-      return true;
-    });
+    newRawCanConnection();
     return;
   }
 
