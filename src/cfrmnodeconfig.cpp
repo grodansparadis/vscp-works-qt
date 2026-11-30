@@ -4338,8 +4338,8 @@ CFrmNodeConfig::updateVisualRemoteVariables(void)
       ++it;
       continue;
     }
-    int pos = itemRV->m_pRemoteVariable->getOffset();
-    for (int i = pos; i < (pos + itemRV->m_pRemoteVariable->getTypeByteCount()); i++) {
+    uint32_t pos = itemRV->m_pRemoteVariable->getOffset();
+    for (uint32_t i = pos; i < (pos + itemRV->m_pRemoteVariable->getTypeByteCount()); i++) {
       if (m_userregs.isChanged(i, itemRV->m_pRemoteVariable->getPage())) {
         if (VSCP_ERROR_SUCCESS != m_userregs.remoteVarFromRegToString(*itemRV->m_pRemoteVariable, str, format)) {
           itemRV->setText(REMOTEVAR_COL_VALUE, pworks->decimalToStringInBase(m_userregs.getReg(i, itemRV->m_pRemoteVariable->getPage()), m_baseComboBox->currentIndex()).toStdString().c_str());
@@ -4614,8 +4614,8 @@ CFrmNodeConfig::renderRemoteVariables(void)
     itemWidget->setText(REMOTEVAR_COL_VALUE, str.c_str());
 
     bool bChanged = false;
-    for (uint16_t pos = prvmdf->getOffset(); pos < prvmdf->getOffset() + prvmdf->getTypeByteCount(); pos++) {
-      if (m_userregs.isChanged(pos)) {
+    for (uint32_t pos = prvmdf->getOffset(); pos < prvmdf->getOffset() + prvmdf->getTypeByteCount(); pos++) {
+      if (m_userregs.isChanged(pos, prvmdf->getPage())) {
         bChanged = true;
         break;
       }
