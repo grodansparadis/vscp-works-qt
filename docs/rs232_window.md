@@ -80,6 +80,8 @@ XMODEM has no file length, so the last block is padded to 128 or 1024 bytes, usu
 
 **Receive files with YMODEM...** (the arrow next to **Receive file**) receives one or more files with YMODEM (for example from `sb file1 file2`). Choose the folder to save them in; the sender gives the names.
 
+Unlike ZMODEM and Kermit, an XMODEM or YMODEM receive does not start by itself: the sender sends nothing until the receiver asks it to start, so there is nothing for the window to notice. Start the receive here first (or within a minute of starting the sender). lrzsz `sb` is an exception of sorts: after waiting about 20 seconds it sends a ZMODEM start, the window then starts a ZMODEM receive by itself, and `sb` sends the files with ZMODEM.
+
 - Each file is saved under the name the sender gave, without any folders in it, as soon as it is complete. A file that is already there is not overwritten: the new one gets ` (1)`, ` (2)` ... added to its name.
 - Files are cut to the size the sender gave, so there is no padding.
 - YMODEM always uses CRC; 128 and 1024 byte blocks both work.
