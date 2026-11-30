@@ -48,7 +48,7 @@ during the configure step, so no git submodules are needed.
 ```bash
 cd vscp-works-qt
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
+cmake --build build -j4
 sudo cmake --install build
 ```
 
@@ -64,7 +64,7 @@ Use `-DCMAKE_BUILD_TYPE=Debug` to build a version for debugging.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVSCPWORKS_DEPLOY_RUNTIME=ON
-cmake --build build --parallel 4
+cmake --build build -j4
 cd build
 cpack
 ```

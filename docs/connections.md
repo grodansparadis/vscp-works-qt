@@ -19,10 +19,11 @@ VSCP Works can communicate with many different hardware devices using a range of
   * [Level II driver](./connection_level2)
   * [Bluetooth LE](./connection_ble)
 
-In addition, there are two groups of *raw* connections that are not limited to VSCP traffic:
+In addition, there are three groups of *raw* connections that are not limited to VSCP traffic:
 
   * **Raw CAN Connections** - A SocketCAN device used by the [CAN raw explorer](rawcan_window.md) to look at and send plain CAN/CAN FD frames (Linux only).
   * **Raw MQTT Connections** - An MQTT broker used by the [MQTT raw explorer](mqtt_explorer_window.md) to look at and publish any MQTT traffic.
+  * **Raw RS-232 Connections** - A serial port opened in the [RS-232 terminal](rs232_window.md), a terminal in the style of minicom. See [Raw RS-232](connection_rs232.md).
 
 The table below gives a short description of each protocol. Click a protocol name for more information.
 
@@ -75,6 +76,7 @@ Right-clicking a connection in the tree view gives the following options:
 | Session | Open a [session window](session_window.md). |
 | CAN raw explorer | Open a [CAN raw explorer](rawcan_window.md) using the device of the connection (Socketcan connections only). |
 | MQTT raw explorer | Open an [MQTT raw explorer](mqtt_explorer_window.md) using the broker of the connection (MQTT connections only). |
+| RS-232 terminal | Open an [RS-232 terminal](rs232_window.md) on the port of the connection (raw RS-232 connections only). Double-clicking a raw RS-232 connection also opens it. |
 | Configuration | Open a [configuration window](config_window.md). |
 | Node scan | Open a [node scan window](scan_window.md). |
 | Bootloader wizard | Start the [bootloader wizard](bootload_window.md). |
@@ -91,7 +93,7 @@ You can move connection definitions between computers or share them with others.
 - A JSON object with the connection in a `connection` member, for example a session file exported from a [session window](session_window.md?id=sessions).
 - A JSON object with a `connections` array, or a JSON array, holding exactly one connection.
 
-The connection type may be given as a number or as a name (for example `tcpip`, or `ble` for Bluetooth LE). After import, the settings dialog for the connection type is opened with the imported values so you can review them before the connection is added.
+The connection type may be given as a number or as a name (for example `tcpip`, `ble` for Bluetooth LE or `rs232` for raw RS-232). After import, the settings dialog for the connection type is opened with the imported values so you can review them before the connection is added.
 
 # Filter
 

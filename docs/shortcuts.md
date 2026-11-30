@@ -82,6 +82,17 @@ See [configuration window](config_window.md) for all functions.
 | --- | -------- |
 | F1 | Open help |
 
+## RS-232 terminal
+
+Keys typed in the terminal go to the serial port (see [RS-232 terminal](rs232_window.md#typing)). These are handled by the window:
+
+| Key | Function |
+| --- | -------- |
+| F1 | Open help |
+| Ctrl + Shift + C | Copy the selected text |
+| Ctrl + Shift + V | Paste the clipboard to the port |
+| Shift + Page Up / Page Down | Scroll the window |
+
 ## Dialogs
 
 | Key | Function |

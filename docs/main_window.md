@@ -16,6 +16,8 @@ The main window holds the connection tree, where all defined connections are lis
 | MDF editor... | Open the [MDF editor](mdf.md). |
 | MQTT raw explorer window... | Open the [MQTT raw explorer](mqtt_explorer_window.md). |
 | SocketCAN frame session... | Open the [CAN raw explorer](rawcan_window.md) (not on Windows). |
+| Bluetooth LE session... | Open the [Bluetooth LE session](ble_window.md) window for the selected Bluetooth LE connection, or create one first. |
+| RS-232 terminal... | Open the [RS-232 terminal](rs232_window.md) for the selected raw RS-232 connection, or create one first. |
 | Exit | Exit the program. |
 
 ## Edit menu
