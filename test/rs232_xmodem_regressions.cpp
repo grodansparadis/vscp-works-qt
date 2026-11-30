@@ -64,6 +64,31 @@ pattern(int size, int seed)
   return data;
 }
 
+/// Run a sender against our receiver; returns false if it does not finish
+bool
+loopback(CXmodemSender& tx, X& rx, const QByteArray& data, bool use1k, bool checksumOnly = false)
+{
+  tx.start(data, use1k);
+  QByteArray toSender = rx.start();
+  if (checksumOnly) {
+    // The receiver gave up on CRC: three 'C' went unanswered, then NAK
+    for (int i = 0; i < X::CRC_TRIES; i++) {
+      toSender = rx.tick(X::START_INTERVAL_MS);
+    }
+  }
+  for (int round = 0; round < 100000; round++) {
+    const QByteArray toReceiver = tx.feed(toSender);
+    toSender                    = rx.feed(toReceiver);
+    if (!tx.isActive() && !rx.isActive()) {
+      return true;
+    }
+    if (toSender.isEmpty() && toReceiver.isEmpty()) {
+      return false; // Nobody has anything to say
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 int
@@ -187,6 +212,92 @@ main()
     }
     check(ok, "Block numbers wrap after 255");
     check(300 * 128 == rx.data().size(), "300 blocks received");
+  }
+
+  // ---------------------------------------------------------------- Sender
+
+  // Sender to receiver: CRC, 1K, checksum, sizes around block boundaries
+  for (const int size : { 1, 127, 128, 129, 896, 897, 1024, 1025, 5000, 40000 }) {
+    for (const int mode : { 0, 1, 2 }) { // CRC, 1K, checksum
+      CXmodemSender tx;
+      X rx;
+      const QByteArray data = pattern(size, size);
+      const bool ok         = loopback(tx, rx, data, 1 == mode, 2 == mode);
+      char text[100];
+      std::snprintf(text, sizeof(text), "Loopback %d bytes mode %d", size, mode);
+      check(ok && (CXmodemSender::State::Done == tx.state()) && (X::State::Done == rx.state()), text);
+      check(rx.data().startsWith(data) &&
+              (rx.data().mid(size).count(char(0x1a)) == (rx.data().size() - size)),
+            text);
+      check((2 != mode) || !rx.crcMode(), "The checksum fallback is used");
+    }
+  }
+
+  // Block sizes: 1K while more than 896 bytes are left, never in checksum mode
+  {
+    CXmodemSender tx;
+    tx.start(pattern(1100, 1), true);
+    const QByteArray first = tx.feed("C");
+    check((1029 == first.size()) && (X::STX == first.at(0)), "1100 bytes: first block is 1K");
+    const QByteArray second = tx.feed(ACK);
+    check((133 == second.size()) && (X::SOH == second.at(0)), "76 bytes left: 128 byte block");
+    check(QByteArray(1, X::EOT) == tx.feed(ACK), "Then EOT");
+  }
+  {
+    CXmodemSender tx;
+    tx.start(pattern(2000, 1), true);
+    const QByteArray first = tx.feed(NAK);
+    check(!tx.crcMode(), "NAK at the start selects checksum mode");
+    check((132 == first.size()) && (X::SOH == first.at(0)), "1K is not used with checksum");
+  }
+
+  // Text before the receiver starts, NAK and timeout resend, EOT NAKed once
+  {
+    CXmodemSender tx;
+    tx.start(pattern(100, 2), false);
+    check(tx.feed("Ready to receive\r\n").isEmpty(), "Text before the start request is ignored");
+    const QByteArray b1 = tx.feed("C");
+    check(133 == b1.size(), "Block 1 after 'C'");
+    check(tx.feed("C").isEmpty(), "A late 'C' does not resend");
+    check(b1 == tx.feed(NAK), "NAK resends the block");
+    check(tx.tick(CXmodemSender::REPLY_TIMEOUT_MS - 1).isEmpty(), "Nothing before the reply timeout");
+    check(b1 == tx.tick(1), "The block is resent after the reply timeout");
+    check(QByteArray(1, X::EOT) == tx.feed(ACK), "EOT after the last block");
+    check(QByteArray(1, X::EOT) == tx.feed(NAK), "EOT again after a NAK");
+    check(tx.feed(ACK).isEmpty() && (CXmodemSender::State::Done == tx.state()), "Done when EOT is ACKed");
+    check(100 == tx.sent(), "All bytes sent");
+  }
+
+  // Empty file, no receiver, too many errors, cancels
+  {
+    CXmodemSender tx;
+    tx.start(QByteArray(), false);
+    check(QByteArray(1, X::EOT) == tx.feed("C"), "An empty file is just EOT");
+
+    CXmodemSender quiet;
+    quiet.start(pattern(10, 1), false);
+    check(CANCEL == quiet.tick(CXmodemSender::START_TIMEOUT_MS), "Gives up when the receiver does not start");
+    check(CXmodemSender::State::Failed == quiet.state(), "Failed when the receiver does not start");
+
+    CXmodemSender nak;
+    nak.start(pattern(10, 1), false);
+    nak.feed("C");
+    QByteArray last;
+    for (int i = 0; (i < 20) && nak.isActive(); i++) {
+      last = nak.feed(NAK);
+    }
+    check((CXmodemSender::State::Failed == nak.state()) && (CANCEL == last), "Gives up after too many NAKs");
+
+    CXmodemSender byReceiver;
+    byReceiver.start(pattern(10, 1), false);
+    byReceiver.feed("C");
+    byReceiver.feed(QByteArray(2, X::CAN));
+    check(CXmodemSender::State::Failed == byReceiver.state(), "Two CAN from the receiver stop the transfer");
+
+    CXmodemSender byUser;
+    byUser.start(pattern(10, 1), false);
+    check(CANCEL == byUser.cancel(), "cancel() sends CAN");
+    check(byUser.feed("C").isEmpty(), "Nothing is sent after a cancel");
   }
 
   if (failures) {

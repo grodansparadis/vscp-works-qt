@@ -45,13 +45,24 @@ The toolbar works like the toolbars in the other windows: flat buttons that ligh
 | DTR, RTS | Set or clear the modem control lines. Both are set when the port opens; RTS is controlled by the port when hardware flow control is used. |
 | Break | Send a break (250 ms). |
 | Capture | Save everything received to a file. The raw bytes are appended to the file you choose. Click again to stop. |
-| Send file | Send a file as it is, without a transfer protocol (up to 64 MB). The progress is shown in the status line; click again to stop. |
+| Send file | Click to send a file as it is, without a transfer protocol (up to 64 MB). The arrow next to it also offers **Send file with XMODEM...** and **Send file with XMODEM-1K...**, see [Sending a file](#sending-a-file-xmodem). The progress is shown in the status line; click again to stop. |
 | Receive file | Receive a file with XMODEM, see [Receiving a file](#receiving-a-file-xmodem). Click again to stop. |
 | Settings (gear) | Change the port and terminal settings for this window. Edit the connection to keep them. |
 | Dark theme / Light theme | Switch the window between the dark and light theme. The choice is remembered for the connection, and the default for new connections is set in the main settings. |
 | Help (i) | This page (F1). |
 
 The Echo, Hex, Add LF and Add CR buttons change this window only. Their defaults come from the connection.
+
+## Sending a file (XMODEM)
+
+Use the arrow next to **Send file** and select **Send file with XMODEM...** or **Send file with XMODEM-1K...**, choose the file, and then start the receiver on the device (for example `rx file` on a Linux device, or the "receive XMODEM" command of a bootloader). The window waits up to a minute for the receiver to start.
+
+- The receiver chooses CRC (it sends `C`) or the old 8 bit checksum (it sends NAK); both work.
+- **XMODEM-1K** sends 1024 byte blocks, which is faster. They are only used when the receiver asked for CRC, and the end of the file goes in 128 byte blocks. Use plain **XMODEM** for receivers that do not know 1K blocks.
+- Blocks the receiver does not accept, or does not answer within 10 seconds, are sent again. After ten errors in a row the transfer is stopped.
+- The last block is padded with 0x1A (Ctrl+Z), as XMODEM has no file length.
+- While the file is sent, what the device sends is not shown or captured, and what you type is not sent. Click **Send file** to stop.
+- Files of up to 64 MB can be sent.
 
 ## Receiving a file (XMODEM)
 

@@ -238,6 +238,68 @@ main(int argc, char* argv[])
       check(peer.open(QIODevice::ReadWrite), "The test side opens again");
     }
 
+    // XMODEM send to rx (lrzsz), when it is installed: checksum, CRC and 1K
+    const QString rx = QStandardPaths::findExecutable("rx");
+    QAction* sendFile = action(&window, "Send file");
+    QAction* sendXmodem = action(&window, "Send file with XMODEM...");
+    QAction* sendXmodem1k = action(&window, "Send file with XMODEM-1K...");
+    check((nullptr != sendFile) && (nullptr != sendXmodem) && (nullptr != sendXmodem1k),
+          "The XMODEM send actions exist");
+    if (!rx.isEmpty() && (nullptr != sendFile) && (nullptr != sendXmodem) && (nullptr != sendXmodem1k)) {
+      peer.close(); // rx talks to the device side now
+      QByteArray content;
+      for (int i = 0; i < 5000; i++) {
+        content.append(static_cast<char>((i * 13 + 5) & 0xff));
+      }
+      QFile source(dir.filePath("send-x.bin"));
+      source.open(QIODevice::WriteOnly);
+      source.write(content);
+      source.close();
+
+      const struct
+      {
+        QAction* act;
+        const char* rxOptions;
+        const char* name;
+      } modes[] = { { sendXmodem, "-b", "checksum" }, { sendXmodem, "-b -c", "crc" }, { sendXmodem1k, "-b -c", "1k" } };
+      for (const auto& mode : modes) {
+        // rx only writes plain file names in its working directory
+        const QString targetName = QString("rx-%1.bin").arg(mode.name);
+        const QString target     = dir.filePath(targetName);
+        answerFileDialog(source.fileName());
+        mode.act->trigger(); // Returns when the dialog is answered
+        check(sendFile->isChecked(), "Send file is on while sending with XMODEM");
+
+        QProcess receiver;
+        receiver.setWorkingDirectory(dir.path());
+        receiver.start("sh",
+                       { "-c",
+                         QString("exec '%1' -q %2 '%3' <'%4' >'%4'").arg(rx, mode.rxOptions, targetName, peerSide) });
+        check(waitFor([&]() { return QProcess::NotRunning == receiver.state(); }, 30000) &&
+                (0 == receiver.exitCode()),
+              mode.name);
+        if ((QProcess::NotRunning != receiver.state()) || (0 != receiver.exitCode())) {
+          std::fprintf(stderr, "rx %s: %s\n", mode.name, receiver.readAllStandardError().constData());
+        }
+        if (QProcess::NotRunning != receiver.state()) {
+          receiver.kill();
+          receiver.waitForFinished(1000);
+        }
+        check(waitFor([&]() { return !sendFile->isChecked(); }, 5000), "The XMODEM send ends");
+
+        QFile result(target);
+        result.open(QIODevice::ReadOnly);
+        const QByteArray got = result.readAll();
+        char text[80];
+        std::snprintf(text, sizeof(text), "XMODEM send (%s): rx got the file", mode.name);
+        check(got.startsWith(content) &&
+                (got.mid(content.size()).count(char(0x1a)) == (got.size() - content.size())),
+              text);
+        check(statusContains(&window, "File sent"), "The status line says the file was sent");
+      }
+      check(peer.open(QIODevice::ReadWrite), "The test side opens again after XMODEM send");
+    }
+
     // The device goes away
     peer.close();
     pair.kill();

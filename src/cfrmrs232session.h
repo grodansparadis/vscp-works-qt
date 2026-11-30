@@ -107,6 +107,7 @@ private slots:
   void toggleCapture(void);
   void toggleSendFile(void);
   void sendFileChunk(void);
+  void sendFileXmodem(bool use1k);
   void toggleReceiveFile(void);
   void xmodemTick(void);
   void portSettings(void);
@@ -125,6 +126,9 @@ private:
   void stopSendFile(const QString& message);
   void writePort(const QByteArray& data);
   void finishReceiveFile(void);
+  void finishSendXmodem(void);
+  bool readSendFile(const QString& title, QByteArray& data, QString* name = nullptr);
+  bool isSending(void) const { return m_sendTimer.isActive() || m_xmodemSend.isActive(); }
 
   json m_conn;
   QSerialPort m_port;
@@ -150,9 +154,11 @@ private:
 
   QTimer m_lineTimer; ///< Polls the modem lines
   QTimer m_sendTimer; ///< Sends a file in chunks
-  QTimer m_xmodemTimer; ///< Timeouts of an XMODEM receive
+  QTimer m_xmodemTimer; ///< Timeouts of an XMODEM receive or send
 
   CXmodemReceiver m_xmodem;
+  CXmodemSender m_xmodemSend;
+  QString m_xmodemSendName; ///< File name of an XMODEM send
   QSaveFile m_receiveFile; ///< Where an XMODEM receive is saved
 
   QFile m_capture;
