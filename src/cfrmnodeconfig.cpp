@@ -1803,7 +1803,7 @@ CFrmNodeConfig::doUpdate(std::string mdfpath)
     QApplication::beep();
     ui->statusBar->showMessage(tr("Failed to read standard registers from device. rv=") +
                                QString::number(rv));
-    spdlog::error("Failed to init standard registers {0}", rv);
+    spdlog::error("Failed to init standard registers rv={0}", rv);
     QApplication::restoreOverrideCursor();
     ui->statusBar->removeWidget(pbar);
     return VSCP_ERROR_COMMUNICATION;
