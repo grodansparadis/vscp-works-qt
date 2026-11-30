@@ -498,6 +498,20 @@ main(int argc, char* argv[])
       const char* receiveOptions;
       bool pty;
     } kermits[] = { { "gkermit", "-q -i -s", "-q -i -r", true }, { "kermit", "-Y -B -q -i -s", "-Y -B -q -i -r", true } };
+    // Something that looks like a Kermit S packet but has a bad check starts nothing
+    {
+      QByteArray fake = CKermit().packet(0, 'S', "~* @-#Y3~", true);
+      fake[fake.size() - 2] = static_cast<char>(fake.at(fake.size() - 2) ^ 1);
+      peer.write(fake);
+      peer.flush();
+      QTest::qWait(500);
+      bool dialog = false;
+      for (QWidget* widget : QApplication::topLevelWidgets()) {
+        dialog = dialog || (qobject_cast<QFileDialog*>(widget) && widget->isVisible());
+      }
+      check(!dialog && !receive->isChecked(), "A damaged S packet does not start a Kermit receive");
+    }
+
     for (const auto& k : kermits) {
       const QString program = QStandardPaths::findExecutable(k.program);
       if (program.isEmpty() || (nullptr == receiveKermit) || (nullptr == sendKermit) || (nullptr == receive) ||
@@ -575,6 +589,17 @@ main(int argc, char* argv[])
       check(text == readAll(QDir(toolDir).filePath("text.txt")),
             (name + ": the text file is sent exactly").toUtf8().constData());
       check(statusContains(&window, "Sent 2 file(s) with Kermit"), "The status line says the Kermit files were sent");
+
+      // The Kermit program sends without Receive being pressed: the window starts by itself
+      const QString autoDir = dir.filePath(name + "-auto");
+      base.mkpath(name + "-auto");
+      const qsizetype shownBefore = view->toPlainText().size();
+      answerFileDialog(autoDir);
+      run(srcDir, QString("%1 %2 text.txt").arg(program, k.sendOptions), name + " sends without Receive being pressed");
+      check(waitFor([&]() { return !receive->isChecked(); }, 10000), "The automatic Kermit receive ends");
+      check(text == readAll(QDir(autoDir).filePath("text.txt")),
+            (name + ": Kermit auto start, the file is received").toUtf8().constData());
+      check(!view->toPlainText().mid(shownBefore).contains("@-#"), "The Kermit S packet is not shown");
 
       check(peer.open(QIODevice::ReadWrite), "The test side opens again after Kermit");
     }

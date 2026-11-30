@@ -239,6 +239,7 @@ CFrmRs232Session::CFrmRs232Session(QWidget* parent, json* pconn)
   , m_view(nullptr)
   , m_actReceiveFile(nullptr)
   , m_zmodemAutoPending(false)
+  , m_kermitAutoPending(false)
   , m_actTheme(nullptr)
   , m_sendPos(0)
   , m_rxCount(0)
@@ -359,7 +360,7 @@ CFrmRs232Session::setupUi(void)
   receiveMenu->addAction(tr("Receive file with XMODEM..."), this, [this]() { receiveFile(false); });
   receiveMenu->addAction(tr("Receive files with YMODEM..."), this, [this]() { receiveFile(true); });
   receiveMenu->addAction(tr("Receive files with ZMODEM..."), this, [this]() { receiveFilesZmodem(false); });
-  receiveMenu->addAction(tr("Receive files with Kermit..."), this, &CFrmRs232Session::receiveFilesKermit);
+  receiveMenu->addAction(tr("Receive files with Kermit..."), this, [this]() { receiveFilesKermit(false); });
   m_actReceiveFile->setMenu(receiveMenu);
   toolbar->addSeparator();
 
@@ -738,19 +739,61 @@ CFrmRs232Session::readData(void)
     return;
   }
 
-  // A device that runs sz starts a ZMODEM transfer: receive it, as minicom does
-  qsizetype start = data.size();
-  const bool zmodemStart = detectZmodemStart(data, start);
-  const QByteArray shown = data.left(start); // The ZMODEM frame is not shown
+  // A device that runs sz, or a Kermit that sends, starts a transfer:
+  // receive it, as minicom does
+  qsizetype zmodemAt     = data.size();
+  qsizetype kermitAt     = data.size();
+  const bool zmodemStart = detectZmodemStart(data, zmodemAt);
+  const bool kermitStart = !zmodemStart && detectKermitStart(data, kermitAt);
+  const QByteArray shown = data.left(std::min(zmodemAt, kermitAt)); // The start is not shown
   if (m_capture.isOpen()) {
     m_capture.write(shown);
   }
   showReceived(shown);
   updateStatus();
-  if (zmodemStart && !m_zmodemAutoPending) {
+  if (zmodemStart && !m_zmodemAutoPending && !m_kermitAutoPending) {
     m_zmodemAutoPending = true;
     QTimer::singleShot(0, this, [this]() { receiveFilesZmodem(true); });
   }
+  if (kermitStart && !m_zmodemAutoPending && !m_kermitAutoPending) {
+    m_kermitAutoPending = true;
+    QTimer::singleShot(0, this, [this]() { receiveFilesKermit(true); });
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// detectKermitStart
+//
+// True if data (with what came just before it) holds a Kermit S packet with
+// a good block check: the start of a Kermit send. start is where it begins
+// in data; the packet and what follows it are kept in m_kermitStart.
+
+bool
+CFrmRs232Session::detectKermitStart(const QByteArray& data, qsizetype& start)
+{
+  start = data.size();
+  if (m_kermitSeen.isEmpty() && !data.contains(CKermit::MARK)) {
+    return false; // The usual case: text
+  }
+  const QByteArray seen = m_kermitSeen + data;
+  const qsizetype before = seen.size() - data.size();
+  for (qsizetype at = seen.indexOf(CKermit::MARK); at >= 0; at = seen.indexOf(CKermit::MARK, at + 1)) {
+    if ((at + 3 < seen.size()) && ('S' == seen.at(at + 3))) {
+      CKermit check;
+      CKermit::Packet packet;
+      check.addBytes(seen.mid(at));
+      if (check.nextPacket(packet, true) && ('S' == packet.type)) {
+        m_kermitStart = seen.mid(at);
+        m_kermitSeen.clear();
+        start = std::max<qsizetype>(0, at - before);
+        return true;
+      }
+    }
+  }
+  // Keep what may be the start of a packet that is not complete yet
+  const qsizetype last = seen.lastIndexOf(CKermit::MARK);
+  m_kermitSeen         = ((last >= 0) && (seen.size() - last < 2000)) ? seen.mid(last) : QByteArray();
+  return false;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1463,8 +1506,11 @@ CFrmRs232Session::sendFilesKermit(void)
 }
 
 void
-CFrmRs232Session::receiveFilesKermit(void)
+CFrmRs232Session::receiveFilesKermit(bool automatic)
 {
+  m_kermitAutoPending    = false;
+  const QByteArray first = automatic ? m_kermitStart : QByteArray(); // The S packet that was seen
+  m_kermitStart.clear();
   {
     QSignalBlocker block(m_actReceiveFile);
     m_actReceiveFile->setChecked(false);
@@ -1472,11 +1518,16 @@ CFrmRs232Session::receiveFilesKermit(void)
   if (!m_port.isOpen() || isSending() || isReceiving()) {
     return;
   }
-  const QString dir = QFileDialog::getExistingDirectory(this, tr("Receive files with Kermit into"));
+  const QString dir = QFileDialog::getExistingDirectory(
+    this, automatic ? tr("The device sends files with Kermit: save them in") : tr("Receive files with Kermit into"));
   const QFileInfo info(dir);
   if (dir.isEmpty() || !info.isDir() || !info.isWritable()) {
     if (!dir.isEmpty()) {
       explorerstyle::setBadge(m_labelState, explorerstyle::State::Error, tr("Cannot write to %1").arg(dir));
+    }
+    if (automatic) {
+      // Tell the sender we do not want the files (E packet, before anything is agreed)
+      writePort(CKermit().packet(0, 'E', "Cancelled", true));
     }
     return;
   }
@@ -1491,6 +1542,15 @@ CFrmRs232Session::receiveFilesKermit(void)
     m_actReceiveFile->setChecked(true);
   }
   writePort(m_kermit.start()); // Nothing: the sender starts
+  if (!first.isEmpty()) {
+    // Answer the S packet that started it, instead of waiting for the sender to send it again
+    writePort(m_kermit.feed(first));
+    saveReceivedFiles(m_kermit.takeFiles());
+    if (!m_kermit.isActive()) {
+      finishKermitReceive();
+      return;
+    }
+  }
   m_xmodemTimer.start();
   updateStatus();
   m_view->setFocus();

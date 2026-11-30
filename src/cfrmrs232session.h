@@ -117,7 +117,7 @@ private slots:
   void receiveFilesZmodem(bool automatic);
   void zmodemPump(void);
   void sendFilesKermit(void);
-  void receiveFilesKermit(void);
+  void receiveFilesKermit(bool automatic = false);
   void xmodemTick(void);
   void portSettings(void);
   void toggleTheme(void);
@@ -144,6 +144,7 @@ private:
   void finishKermitSend(void);
   QString receivedSummary(const QString& protocol, bool done, const QString& error, bool cancelled);
   bool detectZmodemStart(const QByteArray& data, qsizetype& start);
+  bool detectKermitStart(const QByteArray& data, qsizetype& start);
   bool readSendFiles(const QString& title, QList<CXmodemFile>& files);
   bool isReceiving(void) const { return m_xmodem.isActive() || m_zmodem.isActive() || m_kermit.isActive(); }
   bool readSendFile(const QString& title, QByteArray& data, QString* name = nullptr);
@@ -187,6 +188,9 @@ private:
   CKermitSender m_kermitSend;
   QByteArray m_zmodemSeen; ///< Last received bytes, to find a ZMODEM start in them
   bool m_zmodemAutoPending; ///< A ZMODEM start was seen; the folder is being asked for
+  QByteArray m_kermitSeen;  ///< Received bytes from the last SOH, to find a Kermit S packet in them
+  QByteArray m_kermitStart; ///< The S packet (and what came after it) that started a Kermit receive
+  bool m_kermitAutoPending; ///< A Kermit start was seen; the folder is being asked for
   QString m_xmodemSendName; ///< File name of an XMODEM send
   QSaveFile m_receiveFile; ///< Where an XMODEM receive is saved
   QString m_receiveDir;     ///< Where the files of a YMODEM receive are saved
