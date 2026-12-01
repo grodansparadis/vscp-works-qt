@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.0 - 2026-12-01
+
 - Build against vscp v26.12.1.3: the zone of CLASS2.MEASUREMENT_STR and CLASS2.MEASUREMENT_FLOAT events is data byte 1 (`vscp_getMeasurementZone()` gave the subzone)
 - RS-232 terminal window: Kermit starts by itself, as ZMODEM does: when a Kermit on the device starts sending (a valid S packet arrives in the terminal), the window asks for the folder and receives the files; Cancel tells the sender to stop. The S packet is not shown, and is answered right away. Tested with G-Kermit and C-Kermit in rs232_session_regressions, also that a damaged S packet starts nothing
 - RS-232 terminal window: Kermit. **Send files with Kermit...** and **Receive files with Kermit...** (arrows next to Send file and Receive file) send and receive one or more files with C-Kermit, G-Kermit and other Kermits: CRC check, long packets, repeat counts and attribute packets when the other side has them (files are announced as binary with their size), the basic settings with a simple Kermit. Names in common form (all upper case, as G-Kermit and C-Kermit send them) are saved in lower case, as C-Kermit does. New rs232kermit.{h,cpp}; tests rs232_kermit_regressions (packets and checks as the protocol gives them, negotiation, a classic Kermit on the other side, unprefixed control characters as C-Kermit sends them, sender to receiver with damaged and lost packets) and transfers both ways with G-Kermit and C-Kermit in rs232_session_regressions when they are installed
