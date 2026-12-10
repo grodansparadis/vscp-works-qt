@@ -86,6 +86,8 @@
 #include "version.h"
 #include "vscp-client-base.h"
 
+#include <QLabel>
+
 #include <spdlog/async.h>
 #include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
@@ -2636,6 +2638,12 @@ void
 MainWindow::createStatusBar()
 {
   statusBar()->showMessage(tr("Ready"));
+
+  // Show the current software version permanently at the right side
+  QLabel* versionLabel = new QLabel(tr("Version: ") + QString(VSCPWORKS_DISPLAY_VERSION), this);
+  versionLabel->setToolTip(tr("VSCP Works+ version"));
+  versionLabel->setContentsMargins(4, 0, 4, 0);
+  statusBar()->addPermanentWidget(versionLabel);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
