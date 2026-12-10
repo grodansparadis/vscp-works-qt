@@ -219,14 +219,18 @@ FetchContent_MakeAvailable(sqlite3)
 # Windows, Keychain on macOS). Built as a static library. BSD-3-Clause.
 FetchContent_Declare(
   qtkeychain
-  URL https://codeload.github.com/frankosterfeld/qtkeychain/tar.gz/refs/tags/v0.14.0
-  URL_HASH SHA256=ad78f2d9e0a5ee80f40cbaace4f55d11c2557bc6e930cf4a9479e39a7d78bb60
+  URL https://codeload.github.com/frankosterfeld/qtkeychain/tar.gz/refs/tags/0.18.0
+  URL_HASH SHA256=837af59f2b950760a73eff81ccae817f7d3051183b447438dc610bb984a41691
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   EXCLUDE_FROM_ALL
 )
 set(BUILD_WITH_QT6 ON CACHE BOOL "QtKeychain: build with Qt 6" FORCE)
 set(BUILD_TRANSLATIONS OFF CACHE BOOL "QtKeychain: no translations" FORCE)
 set(BUILD_TEST_APPLICATION OFF CACHE BOOL "QtKeychain: no test application" FORCE)
+# QtKeychain 0.17 and later store Windows Credential Manager entries under a
+# new name that includes the service. Keep the old naming so passwords and
+# keys saved by earlier VSCP Works releases can still be read.
+set(USE_COMPAT_NAMING_SCHEME ON CACHE BOOL "QtKeychain: Windows pre 0.17 entry names" FORCE)
 if(UNIX AND NOT APPLE)
   # GNOME Keyring (and other Secret Service keyrings) need libsecret.
   # Without it only KWallet works and other desktops fall back to an
@@ -245,7 +249,11 @@ if(UNIX AND NOT APPLE)
 endif()
 set(_vscpworks_build_shared_libs ${BUILD_SHARED_LIBS})
 set(BUILD_SHARED_LIBS OFF)
+# Keep QtKeychain's own unit tests out of this project's ctest run
+set(_vscpworks_build_testing ${BUILD_TESTING})
+set(BUILD_TESTING OFF)
 FetchContent_MakeAvailable(qtkeychain)
+set(BUILD_TESTING ${_vscpworks_build_testing})
 set(BUILD_SHARED_LIBS ${_vscpworks_build_shared_libs})
 # Static library: the export macro must not be dllimport on Windows
 target_compile_definitions(qt6keychain PUBLIC QT6KEYCHAIN_STATIC_DEFINE)
@@ -967,7 +975,6 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${vscp_ble_SOURCE_DIR}/src)
 
 # OS keyring for passwords and keys (QtKeychain)
 target_link_libraries(${PROJECT_NAME} PRIVATE qt6keychain)
-target_include_directories(${PROJECT_NAME} PRIVATE ${qtkeychain_SOURCE_DIR} ${qtkeychain_BINARY_DIR})
 if(LIBSECRET_SUPPORT)
   target_compile_definitions(${PROJECT_NAME} PRIVATE VSCPWORKS_HAVE_LIBSECRET)
 endif()

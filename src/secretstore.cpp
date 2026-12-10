@@ -42,7 +42,7 @@
 #define SECRETSTORE_USE_DBUS_CHECK 1
 #endif
 
-#include <keychain.h>
+#include <qtkeychain/keychain.h>
 
 #include <spdlog/spdlog.h>
 
