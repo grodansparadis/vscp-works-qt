@@ -204,10 +204,12 @@ set(VSCP_BLE_SOURCES
   ${vscp_ble_SOURCE_DIR}/src/vscp-ble-crypto-openssl.c
 )
 
+# SQLite amalgamation, pinned to 3.55.0. Get URL_HASH with:
+# curl -sL https://www.sqlite.org/<year>/sqlite-amalgamation-<version>.zip | sha256sum
 FetchContent_Declare(
   sqlite3
-  URL https://www.sqlite.org/2025/sqlite-amalgamation-3480000.zip
-  URL_HASH SHA256=d9a15a42db7c78f88fe3d3c5945acce2f4bfe9e4da9f685cd19f6ea1d40aa884
+  URL https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
+  URL_HASH SHA256=c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782
   ${VSCP_FETCH_CONTENT_OPTIONS}
 )
 FetchContent_MakeAvailable(sqlite3)
