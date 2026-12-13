@@ -33,7 +33,7 @@ The plugins that come with Qt:
 | socketcan | Linux | Network interface, e.g. `can0`, `vcan0` | Yes | Kernel SocketCAN driver for the adapter. Set the bit rates with `ip link` (see below). |
 | peakcan | Windows, Linux, macOS | `usb0`-`usb15`, `pci0`-`pci15` (macOS: USB only) | Yes | PEAK drivers and PCAN-Basic (`pcanbasic.dll` on Windows, `libpcanbasic.so` on Linux, the PCBUSB library on macOS). |
 | systeccan | Windows | `can<module>.<channel>`, e.g. `can0.0` | | SYS TEC drivers (`usbcan32.dll`/`usbcan64.dll`). |
-| tinycan | | `can0.0` | | MHS Elektronik Tiny-CAN drivers. |
+| tinycan | Windows, Linux | `can0.0` | | MHS Elektronik Tiny-CAN drivers (`mhstcan.dll`/`libmhstcan.so`). |
 | vectorcan | Windows | `can0`-`can63` | Yes | Vector drivers (`vxlapi.dll`/`vxlapi64.dll`). |
 | virtualcan | All | `can0`-`can9`, or `tcp://host:35468/can0` | Yes | Nothing. A bus over TCP between programs using Qt's virtual CAN; the first program starts the server. |
 | passthrucan | Windows (mainly) | The J2534 interface name | No | A SAE J2534 Pass-Thru library from the adapter vendor. |
@@ -58,6 +58,18 @@ sudo ip link set can0 type can bitrate 500000 dbitrate 2000000 fd on
 `Driver settings, test and wizard...` opens the [CANAL connection](connection_canal.md) dialog for the driver. There the driver can be tested, and the configuration string and flags can be set with the driver's own wizard. The driver path, configuration and flags are taken back when you press `OK`.
 
 Any CANAL driver can be used. CAN FD frames can be sent and received when the driver has the CAN FD functions of CANAL 1.1; other drivers send and receive standard CAN frames.
+
+CANAL drivers for the same adapters as the Qt plugins above. They also work in the VSCP daemon, vscp-cli and other CANAL hosts, and give the bus state (warning, passive, bus off) in the driver status:
+
+| Driver | Systems | Configuration string | CAN FD | Needs |
+| ------ | ------- | -------------------- | ------ | ----- |
+| [vscpl1drv-peak](https://github.com/grodansparadis/vscpl1drv-peak) | Windows, Linux, macOS | `channel;bitrate;data-bitrate;library;queue-size` | Yes | PCAN-Basic (PCBUSB on macOS). |
+| [vscpl1drv-vector](https://github.com/grodansparadis/vscpl1drv-vector) | Windows | `channel;bitrate;data-bitrate;library;queue-size` | Yes | Vector XL Driver Library (`vxlapi64.dll`/`vxlapi.dll`). |
+| [vscpl1drv-systeccan](https://github.com/grodansparadis/vscpl1drv-systeccan) | Windows | `device.channel;bitrate;library;queue-size` | | SYS TEC USB-CANmodul library (`usbcan64.dll`/`usbcan32.dll`). |
+| [vscpl1drv-tinycan](https://github.com/grodansparadis/vscpl1drv-tinycan) | Windows, Linux | `channel;bitrate;library;queue-size` | | Tiny-CAN library (`mhstcan.dll`/`libmhstcan.so`). |
+| [vscpl1drv-virtualcan](https://github.com/grodansparadis/vscpl1drv-virtualcan) | Windows, Linux, macOS | `channel;host;port;queue-size` | Yes | Nothing. Joins the same TCP bus as Qt's `virtualcan` plugin, so CANAL hosts and Qt programs share one virtual bus. |
+
+The channel names are the same as for the Qt plugins (for example `usb0` for PEAK, `can0` for Vector). All of them describe their configuration to the wizard. On Linux, SYS TEC and Vector adapters are used with SocketCAN instead.
 
 ## Raw CAN connections from earlier versions
 

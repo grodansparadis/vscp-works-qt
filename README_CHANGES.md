@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Raw CAN connections can use a CANAL (VSCP Level I) driver as well as any Qt CAN bus plugin (socketcan, peakcan, systeccan, tinycan, vectorcan, virtualcan, passthrucan), on Windows, Linux and macOS; they were SocketCAN only, on Linux. The settings dialog lists the plugins and the interfaces they find, with bit rate, CAN FD data bit rate and own frames, or takes a CANAL driver with its configuration string and flags (with the driver's wizard). CAN FD frames with CANAL 1.1 drivers. Raw CAN connections from earlier versions are turned into `socketcan` connections. New canalcanbusdevice.{h,cpp} (a CANAL driver as a QCanBusDevice) and rawcanconn.{h,cpp}; docs/connection_rawcan.md; test rawcan_canal_regressions with a loopback CANAL driver. CANAL drivers for PEAK, Vector, SYS TEC, Tiny-CAN and Qt's virtual CAN bus are in the vscpl1drv-peak, -vector, -systeccan, -tinycan and -virtualcan repositories
 ## v26.12.0 - 2026-12-01
 
 - Build against vscp v26.12.1.3: the zone of CLASS2.MEASUREMENT_STR and CLASS2.MEASUREMENT_FLOAT events is data byte 1 (`vscp_getMeasurementZone()` gave the subzone)
