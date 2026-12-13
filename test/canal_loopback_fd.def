@@ -1,0 +1,12 @@
+LIBRARY canal_loopback_fd
+EXPORTS
+  CanalOpen
+  CanalClose
+  CanalSend
+  CanalReceive
+  CanalDataAvailable
+  CanalGetVendorString
+  CanalBlockingReceive
+  CanalSendFD
+  CanalReceiveFD
+  CanalBlockingReceiveFD

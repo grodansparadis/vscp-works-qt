@@ -1,0 +1,8 @@
+LIBRARY canal_loopback_std
+EXPORTS
+  CanalOpen
+  CanalClose
+  CanalSend
+  CanalReceive
+  CanalDataAvailable
+  CanalGetVendorString

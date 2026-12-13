@@ -21,7 +21,10 @@
 #include <string>
 
 #if defined(_WIN32)
-#define LOOPBACK_EXPORT extern "C" __declspec(dllexport)
+// Exported by name with canal_loopback_std.def / canal_loopback_fd.def:
+// canal.h declares the functions without __declspec(dllexport), and MSVC
+// refuses a definition that adds it
+#define LOOPBACK_EXPORT extern "C"
 #define LOOPBACK_CALL __stdcall
 #else
 #define LOOPBACK_EXPORT extern "C" __attribute__((visibility("default")))
