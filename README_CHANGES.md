@@ -7,7 +7,14 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.8 - 2026-12-13
+
 - Raw CAN connections can use a CANAL (VSCP Level I) driver as well as any Qt CAN bus plugin (socketcan, peakcan, systeccan, tinycan, vectorcan, virtualcan, passthrucan), on Windows, Linux and macOS; they were SocketCAN only, on Linux. The settings dialog lists the plugins and the interfaces they find, with bit rate, CAN FD data bit rate and own frames, or takes a CANAL driver with its configuration string and flags (with the driver's wizard). CAN FD frames with CANAL 1.1 drivers. Raw CAN connections from earlier versions are turned into `socketcan` connections. New canalcanbusdevice.{h,cpp} (a CANAL driver as a QCanBusDevice) and rawcanconn.{h,cpp}; docs/connection_rawcan.md; test rawcan_canal_regressions with a loopback CANAL driver. CANAL drivers for PEAK, Vector, SYS TEC, Tiny-CAN and Qt's virtual CAN bus are in the vscpl1drv-peak, -vector, -systeccan, -tinycan and -virtualcan repositories
+- The software version is shown in the status bar all the time
+- QtKeychain 0.18.0. Passwords saved in the Windows Credential Manager by earlier versions (QtKeychain 0.14) can still be read
+- SQLite 3.55.0 (was 3.48.0). The unused common/third_party folder is removed; the libraries that are used come from FetchContent
+- The update_build_version test checks the monthly build counter (the counter starts again each month and the display version is YY.MM.N)
+
 ## v26.12.0 - 2026-12-01
 
 - Build against vscp v26.12.1.3: the zone of CLASS2.MEASUREMENT_STR and CLASS2.MEASUREMENT_FLOAT events is data byte 1 (`vscp_getMeasurementZone()` gave the subzone)
