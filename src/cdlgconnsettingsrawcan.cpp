@@ -4,8 +4,7 @@
 //
 // The MIT License (MIT)
 //
-// Copyright (C) 2000-2026 Ake Hedman, Grodans Paradis AB
-// <info@grodansparadis.com>
+// Copyright © 2000-2026 Ake Hedman, the VSCP project <info@vscp.org>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -14,8 +13,8 @@
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
 //
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
 //
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -30,194 +29,424 @@
 #include <pch.h>
 #endif
 
-#if defined(__linux__)
-
-#include <vscphelper.h>
-#include <vscp-client-socketcan.h>
-
-#include "cdlglevel1filter.h"
-#include "cdlgsocketcanflags.h"
-#include "vscpworks.h"
-
-#include "cdlgconnsettingssocketcan.h"
 #include "cdlgconnsettingsrawcan.h"
-#include "ui_cdlgconnsettingsrawcan.h"
+#include "cdlgconnsettingscanal.h"
 
+#include <vscp-client-base.h>
+
+#include <QCanBus>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QIntValidator>
 #include <QMessageBox>
-#include <QMenu>
-#include <QDesktopServices>
-#include <QShortcut>
+#include <QPushButton>
+#include <QVBoxLayout>
 
-#include <spdlog/async.h>
-#include <spdlog/sinks/rotating_file_sink.h>
-#include <spdlog/sinks/stdout_color_sinks.h>
-#include <spdlog/spdlog.h>
+namespace {
+
+using rawcan::IF_CANAL;
+using rawcan::IF_QTCAN;
+
+/// Default Qt CAN bus plugin for a new connection
+QString
+defaultPlugin(const QStringList& plugins)
+{
+#if defined(Q_OS_LINUX)
+  const QStringList preferred = { "socketcan", "peakcan", "virtualcan" };
+#elif defined(Q_OS_WIN)
+  const QStringList preferred = { "peakcan", "vectorcan", "systeccan", "tinycan", "virtualcan" };
+#else
+  const QStringList preferred = { "peakcan", "virtualcan" };
+#endif
+  for (const QString& name : preferred) {
+    if (plugins.contains(name)) {
+      return name;
+    }
+  }
+  return plugins.isEmpty() ? QString() : plugins.first();
+}
+
+/// Bit rate combo: 0 is "keep the interface's setting"
+void
+fillBitrates(QComboBox* combo, const QList<int>& rates, const QString& keepText)
+{
+  combo->setEditable(true);
+  combo->setValidator(new QIntValidator(0, 20000000, combo));
+  combo->addItem(keepText, 0);
+  for (int rate : rates) {
+    combo->addItem(QString::number(rate), rate);
+  }
+}
+
+int
+bitrate(const QComboBox* combo)
+{
+  const int idx = combo->currentIndex();
+  if ((idx >= 0) && (combo->currentText() == combo->itemText(idx))) {
+    return combo->itemData(idx).toInt();
+  }
+  return combo->currentText().trimmed().toInt();
+}
+
+void
+setBitrate(QComboBox* combo, int rate)
+{
+  const int idx = combo->findData(rate);
+  if (idx >= 0) {
+    combo->setCurrentIndex(idx);
+  }
+  else {
+    combo->setEditText(QString::number(rate));
+  }
+}
+
+/// Flags as typed: decimal or 0x hex
+bool
+parseFlags(const QString& text, uint32_t& flags)
+{
+  const QString t = text.trimmed();
+  if (t.isEmpty()) {
+    flags = 0;
+    return true;
+  }
+  bool ok = false;
+  const qulonglong value = t.startsWith("0x", Qt::CaseInsensitive) ? t.mid(2).toULongLong(&ok, 16) : t.toULongLong(&ok, 10);
+  if (!ok || (value > 0xFFFFFFFFULL)) {
+    return false;
+  }
+  flags = static_cast<uint32_t>(value);
+  return true;
+}
+
+} // namespace
 
 ///////////////////////////////////////////////////////////////////////////////
-// CTor
+// CDlgConnSettingsRawCan
 //
 
 CDlgConnSettingsRawCan::CDlgConnSettingsRawCan(QWidget* parent)
   : QDialog(parent)
-  , ui(new Ui::CDlgConnSettingsRawCan)
 {
-  ui->setupUi(this);
+  setWindowTitle(tr("Raw CAN connection"));
 
-  // Enable custom context menu
-  ui->listFilters->setContextMenuPolicy(Qt::CustomContextMenu);
+  m_editName = new QLineEdit(this);
 
-  connect(ui->listFilters, &QListWidget::itemClicked, this, &CDlgConnSettingsRawCan::onClicked);
-  connect(ui->listFilters, &QListWidget::itemDoubleClicked, this, &CDlgConnSettingsRawCan::onDoubleClicked);
-  connect(ui->listFilters, &QListWidget::customContextMenuRequested, this, &CDlgConnSettingsRawCan::showContextMenu);
+  m_comboInterface = new QComboBox(this);
+  m_comboInterface->addItem(tr("Qt CAN bus plugin"), QString::fromLatin1(IF_QTCAN));
+  m_comboInterface->addItem(tr("CANAL driver"), QString::fromLatin1(IF_CANAL));
+  m_comboInterface->setToolTip(tr("A Qt CAN bus plugin (SocketCAN, PEAK, SYS TEC, Tiny-CAN, Vector, virtual CAN...) "
+                                  "or a CANAL (VSCP Level I) driver"));
 
-  connect(ui->btnAddFilter, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::onAddFilter);
-  connect(ui->btnEditFilter, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::onEditFilter);
-  connect(ui->btnDeleteFilter, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::onDeleteFilter);
-  connect(ui->btnCloneFilter, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::onCloneFilter);
-  connect(ui->btnTestConnection, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::onTestConnection);
+  // --- Qt CAN bus plugin ---------------------------------------------------
 
-  connect(ui->btnSetFlags, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::onSetFlags);
+  m_comboPlugin = new QComboBox(this);
+  for (const QString& plugin : QCanBus::instance()->plugins()) {
+    m_comboPlugin->addItem(plugin, plugin);
+  }
+  m_comboPlugin->setToolTip(tr("The Qt CAN bus plugins found in this installation"));
 
-  QShortcut* shortcut = new QShortcut(QKeySequence(Qt::Key_F1), this, SLOT(showHelp()));
-  shortcut->setAutoRepeat(false);
+  m_comboDevice = new QComboBox(this);
+  m_comboDevice->setEditable(true);
+  m_comboDevice->setMinimumContentsLength(24);
+  QPushButton* btnRefresh = new QPushButton(tr("Refresh"), this);
+  btnRefresh->setToolTip(tr("Look for interfaces again"));
+  connect(btnRefresh, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::refreshDevices);
+  QHBoxLayout* deviceRow = new QHBoxLayout;
+  deviceRow->addWidget(m_comboDevice, 1);
+  deviceRow->addWidget(btnRefresh);
 
-  QPushButton* helpButton = ui->buttonBox->button(QDialogButtonBox::Help);
-  connect(ui->helpButton, SIGNAL(clicked()), this, SLOT(showHelp()));
+  m_labelHint = new QLabel(this);
+  m_labelHint->setWordWrap(true);
+
+  m_comboBitrate = new QComboBox(this);
+  fillBitrates(m_comboBitrate,
+               { 10000, 20000, 50000, 100000, 125000, 250000, 500000, 800000, 1000000 },
+               tr("Interface setting"));
+  m_comboBitrate->setToolTip(tr("Nominal bit rate in bit/s. \"Interface setting\" leaves the bit rate as it is "
+                                "(for SocketCAN set it with \"ip link\")."));
+
+  m_chkCanFd = new QCheckBox(tr("CAN FD"), this);
+  m_chkCanFd->setToolTip(tr("Send and receive CAN FD frames (the interface must support CAN FD)"));
+
+  m_comboDataBitrate = new QComboBox(this);
+  fillBitrates(m_comboDataBitrate, { 1000000, 2000000, 4000000, 5000000, 8000000, 10000000 }, tr("Interface setting"));
+  m_comboDataBitrate->setToolTip(tr("CAN FD data phase bit rate in bit/s"));
+  connect(m_chkCanFd, &QCheckBox::toggled, m_comboDataBitrate, &QWidget::setEnabled);
+  m_comboDataBitrate->setEnabled(false);
+
+  m_chkReceiveOwn = new QCheckBox(tr("Receive own frames"), this);
+  m_chkReceiveOwn->setToolTip(tr("Frames sent from this window also come back as received frames"));
+
+  QWidget* pageQt      = new QWidget(this);
+  QFormLayout* formQt  = new QFormLayout(pageQt);
+  formQt->setContentsMargins(0, 0, 0, 0);
+  formQt->addRow(tr("Plugin:"), m_comboPlugin);
+  formQt->addRow(tr("Interface:"), deviceRow);
+  formQt->addRow(QString(), m_labelHint);
+  formQt->addRow(tr("Bit rate:"), m_comboBitrate);
+  formQt->addRow(QString(), m_chkCanFd);
+  formQt->addRow(tr("Data bit rate:"), m_comboDataBitrate);
+  formQt->addRow(QString(), m_chkReceiveOwn);
+
+  // --- CANAL driver ----------------------------------------------------------
+
+  m_editPath = new QLineEdit(this);
+  m_editPath->setToolTip(tr("Path to the CANAL driver (.dll on Windows, .so on Linux, .dylib on macOS)"));
+  QPushButton* btnBrowse = new QPushButton(tr("Browse..."), this);
+  connect(btnBrowse, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::browseDriver);
+  QHBoxLayout* pathRow = new QHBoxLayout;
+  pathRow->addWidget(m_editPath, 1);
+  pathRow->addWidget(btnBrowse);
+
+  m_editConfig = new QLineEdit(this);
+  m_editConfig->setToolTip(tr("Configuration string for the driver (see the driver's documentation)"));
+
+  m_editFlags = new QLineEdit(this);
+  m_editFlags->setToolTip(tr("Driver flags, decimal or hex (0x...)"));
+  m_editFlags->setText("0");
+
+  QPushButton* btnCanal = new QPushButton(tr("Driver settings, test and wizard..."), this);
+  btnCanal->setToolTip(tr("Open the CANAL driver dialog: test the driver and set the configuration "
+                          "string and flags with the driver's wizard"));
+  connect(btnCanal, &QPushButton::clicked, this, &CDlgConnSettingsRawCan::canalSettings);
+
+  QWidget* pageCanal       = new QWidget(this);
+  QFormLayout* formCanal   = new QFormLayout(pageCanal);
+  formCanal->setContentsMargins(0, 0, 0, 0);
+  formCanal->addRow(tr("Driver:"), pathRow);
+  formCanal->addRow(tr("Configuration:"), m_editConfig);
+  formCanal->addRow(tr("Flags:"), m_editFlags);
+  formCanal->addRow(QString(), btnCanal);
+
+  m_stack = new QStackedWidget(this);
+  m_stack->addWidget(pageQt);
+  m_stack->addWidget(pageCanal);
+
+  QGroupBox* ifBox      = new QGroupBox(tr("CAN interface"), this);
+  QVBoxLayout* ifLayout = new QVBoxLayout(ifBox);
+  QFormLayout* ifForm   = new QFormLayout;
+  ifForm->addRow(tr("Use:"), m_comboInterface);
+  ifLayout->addLayout(ifForm);
+  ifLayout->addWidget(m_stack);
+
+  QFormLayout* nameForm = new QFormLayout;
+  nameForm->addRow(tr("Name:"), m_editName);
+
+  QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  connect(buttons, &QDialogButtonBox::accepted, this, &CDlgConnSettingsRawCan::validateAndAccept);
+  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+  QVBoxLayout* layout = new QVBoxLayout(this);
+  layout->addLayout(nameForm);
+  layout->addWidget(ifBox);
+  layout->addStretch(1);
+  layout->addWidget(buttons);
+
+  connect(m_comboInterface, qOverload<int>(&QComboBox::currentIndexChanged), this, &CDlgConnSettingsRawCan::onInterfaceChanged);
+  connect(m_comboPlugin, qOverload<int>(&QComboBox::currentIndexChanged), this, &CDlgConnSettingsRawCan::onPluginChanged);
+
+  // Defaults for a new connection
+  const int idx = m_comboPlugin->findData(defaultPlugin(QCanBus::instance()->plugins()));
+  if (idx >= 0) {
+    m_comboPlugin->setCurrentIndex(idx);
+  }
+  m_chkReceiveOwn->setChecked(true);
+  onPluginChanged(m_comboPlugin->currentIndex());
+  onInterfaceChanged(0);
+  resize(560, sizeHint().height());
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// DTor
-//
-
-CDlgConnSettingsRawCan::~CDlgConnSettingsRawCan()
-{
-  delete ui;
-}
+CDlgConnSettingsRawCan::~CDlgConnSettingsRawCan() {}
 
 ///////////////////////////////////////////////////////////////////////////////
-// setInitialFocus
+// setInitialFocus / getName
 //
 
 void
 CDlgConnSettingsRawCan::setInitialFocus(void)
 {
-  ui->editDescription->setFocus();
+  m_editName->setFocus();
 }
-
-///////////////////////////////////////////////////////////////////////////////
-// showContextMenu
-//
-
-void
-CDlgConnSettingsRawCan::showContextMenu(const QPoint& pos)
-{
-  // Context Menu Creation
-  QModelIndex selected  = ui->listFilters->indexAt(pos);
-  QModelIndex parent    = selected.parent();
-  CFilterListItem* item = (CFilterListItem*)ui->listFilters->itemAt(pos);
-
-  if (nullptr != item) {
-    // statusBar()->showMessage(item->text(0));
-  }
-
-  int row = selected.row();
-
-  QMenu* menu = new QMenu(ui->listFilters);
-
-  menu->addAction(QString("Edit this filter"), this, SLOT(onEditFilter()));
-  menu->addAction(QString("Remove  filter"), this, SLOT(onDeleteFilter()));
-  menu->addAction(QString("Clone this filter"), this, SLOT(onCloneFilter()));
-  menu->addAction(QString("Add new filter"), this, SLOT(onAddFilter()));
-
-  menu->popup(ui->listFilters->viewport()->mapToGlobal(pos));
-}
-
-// ----------------------------------------------------------------------------
-//                             Getters & Setters
-// ----------------------------------------------------------------------------
-
-///////////////////////////////////////////////////////////////////////////////
-// getName
-//
 
 QString
 CDlgConnSettingsRawCan::getName(void)
 {
-  return (ui->editDescription->text());
+  return m_editName->text().trimmed();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// setName
+// onInterfaceChanged
 //
 
 void
-CDlgConnSettingsRawCan::setName(const QString& str)
+CDlgConnSettingsRawCan::onInterfaceChanged(int index)
 {
-  ui->editDescription->setText(str);
+  m_stack->setCurrentIndex((IF_CANAL == m_comboInterface->itemData(index).toString()) ? 1 : 0);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// getDevice
+// onPluginChanged
+//
+
+void
+CDlgConnSettingsRawCan::onPluginChanged(int /*index*/)
+{
+  m_labelHint->setText(rawcan::deviceHint(pluginName()));
+  refreshDevices();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// pluginName / deviceName
 //
 
 QString
-CDlgConnSettingsRawCan::getDevice(void)
+CDlgConnSettingsRawCan::pluginName(void) const
 {
-  return (ui->editDevice->text());
+  return m_comboPlugin->currentData().toString();
+}
+
+QString
+CDlgConnSettingsRawCan::deviceName(void) const
+{
+  const int idx = m_comboDevice->currentIndex();
+  if ((idx >= 0) && (m_comboDevice->currentText() == m_comboDevice->itemText(idx))) {
+    return m_comboDevice->itemData(idx).toString();
+  }
+  return m_comboDevice->currentText().trimmed();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// setDevice
+// refreshDevices
 //
 
 void
-CDlgConnSettingsRawCan::setDevice(const QString& str)
+CDlgConnSettingsRawCan::refreshDevices(void)
 {
-  ui->editDevice->setText(str);
+  const QString current = deviceName();
+  m_comboDevice->clear();
+
+  const QString plugin = pluginName();
+  if (!plugin.isEmpty()) {
+    QString err;
+    const QList<QCanBusDeviceInfo> devices = QCanBus::instance()->availableDevices(plugin, &err);
+    for (const QCanBusDeviceInfo& info : devices) {
+      QString text = info.name();
+      if (!info.description().isEmpty()) {
+        text += QString(" - %1").arg(info.description());
+      }
+      if (info.hasFlexibleDataRate()) {
+        text += tr(" (CAN FD)");
+      }
+      if (info.isVirtual()) {
+        text += tr(" (virtual)");
+      }
+      m_comboDevice->addItem(text, info.name());
+    }
+  }
+
+  if (!current.isEmpty()) {
+    const int idx = m_comboDevice->findData(current);
+    if (idx >= 0) {
+      m_comboDevice->setCurrentIndex(idx);
+    }
+    else {
+      m_comboDevice->setEditText(current);
+    }
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// getFlags
-//
-
-uint32_t
-CDlgConnSettingsRawCan::getFlags(void)
-{
-  return vscp_readStringValue(ui->editFlags->text().toStdString());
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// setResponseTimeout
+// browseDriver
 //
 
 void
-CDlgConnSettingsRawCan::setFlags(uint32_t flags)
+CDlgConnSettingsRawCan::browseDriver(void)
 {
-  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
-  QString str       = pworks->decimalToStringInBase(flags);
-  ui->editFlags->setText(str);
+#if defined(Q_OS_WIN)
+  const QString filter = tr("CANAL drivers (*.dll);;All files (*)");
+#elif defined(Q_OS_MACOS)
+  const QString filter = tr("CANAL drivers (*.dylib *.so);;All files (*)");
+#else
+  const QString filter = tr("CANAL drivers (*.so *.so.*);;All files (*)");
+#endif
+  const QString start = m_editPath->text().trimmed().isEmpty() ? QString() : QFileInfo(m_editPath->text().trimmed()).absolutePath();
+  const QString path  = QFileDialog::getOpenFileName(this, tr("Select a CANAL driver"), start, filter);
+  if (!path.isEmpty()) {
+    m_editPath->setText(QDir::toNativeSeparators(path));
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// getResponseTimoeut
+// canalSettings
 //
+// The CANAL connection dialog has the driver test and the driver's
+// configuration wizard. Only the path, configuration and flags are taken back.
 
-uint32_t
-CDlgConnSettingsRawCan::getResponseTimeout(void)
+void
+CDlgConnSettingsRawCan::canalSettings(void)
 {
-  return vscp_readStringValue(ui->editResponseTimeout->text().toStdString());
+  uint32_t flags = 0;
+  parseFlags(m_editFlags->text(), flags);
+
+  json canal;
+  canal["type"]   = static_cast<int>(CVscpClient::connType::CANAL);
+  canal["name"]   = getName().isEmpty() ? tr("Raw CAN").toStdString() : getName().toStdString();
+  canal["path"]   = m_editPath->text().trimmed().toStdString();
+  canal["config"] = m_editConfig->text().toStdString();
+  canal["flags"]  = flags;
+
+  CDlgConnSettingsCanal dlg(this);
+  dlg.setJson(&canal);
+  if (QDialog::Accepted == dlg.exec()) {
+    m_editPath->setText(dlg.getPath());
+    m_editConfig->setText(dlg.getConfig());
+    m_editFlags->setText(QString::number(dlg.getFlags()));
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// setResponseTimeout
+// validateAndAccept
 //
 
 void
-CDlgConnSettingsRawCan::setResponseTimout(uint32_t timeout)
+CDlgConnSettingsRawCan::validateAndAccept(void)
 {
-  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
-  QString str       = pworks->decimalToStringInBase(timeout);
-  ui->editResponseTimeout->setText(str);
+  if (getName().isEmpty()) {
+    QMessageBox::warning(this, windowTitle(), tr("A connection needs a name."));
+    return;
+  }
+
+  if (IF_CANAL == m_comboInterface->currentData().toString()) {
+    if (m_editPath->text().trimmed().isEmpty()) {
+      QMessageBox::warning(this, windowTitle(), tr("Select a CANAL driver."));
+      return;
+    }
+    uint32_t flags;
+    if (!parseFlags(m_editFlags->text(), flags)) {
+      QMessageBox::warning(this, windowTitle(), tr("The flags must be a number, decimal or hex (0x...)."));
+      return;
+    }
+  }
+  else {
+    if (pluginName().isEmpty()) {
+      QMessageBox::warning(this, windowTitle(), tr("No Qt CAN bus plugin is installed."));
+      return;
+    }
+    if (deviceName().isEmpty()) {
+      QMessageBox::warning(this, windowTitle(), tr("Select or enter an interface."));
+      return;
+    }
+    if (bitrate(m_comboBitrate) < 0 || bitrate(m_comboDataBitrate) < 0) {
+      QMessageBox::warning(this, windowTitle(), tr("Enter a valid bit rate."));
+      return;
+    }
+  }
+  accept();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -227,27 +456,27 @@ CDlgConnSettingsRawCan::setResponseTimout(uint32_t timeout)
 json
 CDlgConnSettingsRawCan::getJson(void)
 {
-  m_jsonConfig["type"]            = static_cast<int>(CVscpClient::connType::RAWCAN);
-  m_jsonConfig["name"]            = getName();
-  m_jsonConfig["device"]          = getDevice();
-  m_jsonConfig["flags"]           = (int)getFlags();
-  m_jsonConfig["resonse-timeout"] = (int)getResponseTimeout();
+  m_conn.erase("raw");
+  m_conn["type"] = VSCPWORKS_CONNTYPE_RAWCAN;
+  m_conn["name"] = getName().toStdString();
 
-  json filterArray = json::array();
+  const QString iface = m_comboInterface->currentData().toString();
+  m_conn["interface"] = iface.toStdString();
 
-  for (int i = 0; i < ui->listFilters->count(); ++i) {
-    CFilterListItem* item = (CFilterListItem*)ui->listFilters->item(i);
-    json obj;
-    obj["name"]    = item->m_name;
-    obj["filter"]  = (int)item->m_filter;
-    obj["mask"]    = (int)item->m_mask;
-    obj["binvert"] = item->m_bInvert;
-    filterArray.append(obj);
-  }
+  // Both sets of fields are kept so switching back keeps the settings
+  m_conn["plugin"]      = pluginName().toStdString();
+  m_conn["device"]      = deviceName().toStdString();
+  m_conn["bitrate"]     = bitrate(m_comboBitrate);
+  m_conn["canfd"]       = m_chkCanFd->isChecked();
+  m_conn["databitrate"] = bitrate(m_comboDataBitrate);
+  m_conn["receiveown"]  = m_chkReceiveOwn->isChecked();
 
-  m_jsonConfig["filters"] = filterArray;
-
-  return m_jsonConfig;
+  uint32_t flags = 0;
+  parseFlags(m_editFlags->text(), flags);
+  m_conn["path"]   = m_editPath->text().trimmed().toStdString();
+  m_conn["config"] = m_editConfig->text().toStdString();
+  m_conn["flags"]  = flags;
+  return m_conn;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -257,292 +486,48 @@ CDlgConnSettingsRawCan::getJson(void)
 void
 CDlgConnSettingsRawCan::setJson(const json* pobj)
 {
-  m_jsonConfig = *pobj;
-
-  if (!m_jsonConfig["name"].isNull())
-    setName(m_jsonConfig["name"].toString());
-  if (!m_jsonConfig["device"].isNull())
-    setDevice(m_jsonConfig["device"].toString());
-  if (!m_jsonConfig["flags"].isNull())
-    setFlags((uint32_t)(m_jsonConfig["flags"].toInt()));
-  if (!m_jsonConfig["response-timeout"].isNull())
-    setResponseTimout((uint32_t)(m_jsonConfig["response-timeout"].toInt()));
-
-  if (m_jsonConfig["filters"].isArray()) {
-    json filterArray = m_jsonConfig["filters"];
-
-    for (auto v : filterArray) {
-
-      QString strName;
-      uint32_t filter;
-      uint32_t mask;
-      bool bInvert;
-
-      json item = v.toObject();
-      if (!item["name"].isNull())
-        strName = item["name"].toString();
-      if (!item["filter"].isNull())
-        filter = (uint32_t)item["filter"].toInt();
-      if (!item["mask"].isNull())
-        mask = (uint32_t)item["mask"].toInt();
-      if (!item["binvert"].isNull())
-        bInvert = item["binvert"].toBool();
-
-      ui->listFilters->addItem(new CFilterListItem(strName, filter, mask, bInvert));
-    }
-  }
-}
-
-// ----------------------------------------------------------------------------
-
-///////////////////////////////////////////////////////////////////////////////
-// onClicked
-//
-
-void
-CDlgConnSettingsRawCan::onClicked(QListWidgetItem* item)
-{
-  // m_selected_type = static_cast<CVscpClient::connType>(item->type());
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// onDoubleClicked
-//
-
-void
-CDlgConnSettingsRawCan::onDoubleClicked(QListWidgetItem* item)
-{
-  onEditFilter();
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// onAddFilter
-//
-
-void
-CDlgConnSettingsRawCan::onAddFilter(void)
-{
-  CDlgLevel1Filter dlg(this);
-
-restart:
-  if (QDialog::Accepted == dlg.exec()) {
-
-    std::string strName = dlg.getDescription();
-    if (!strName.length()) {
-      QMessageBox::warning(this, tr(APPNAME), tr("The filter need a description"), QMessageBox::Ok);
-      goto restart;
-    }
-
-    // Save the filter
-    vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
-
-    uint32_t canid = vscp_getCANALidFromData(dlg.getVscpPriorityFilter(),
-                                             dlg.getVscpClassFilter(),
-                                             dlg.getVscpTypeFilter());
-    canid += dlg.getVscpNodeIdFilter();
-    if (dlg.getHardcoded()) {
-      canid |= (1 << 25);
-    }
-
-    uint32_t mask = vscp_getCANALidFromData(dlg.getVscpPriorityMask(),
-                                            dlg.getVscpClassMask(),
-                                            dlg.getVscpTypeMask());
-    mask += dlg.getVscpNodeIdMask();
-    if (dlg.getHardcoded()) {
-      mask |= (1 << 25);
-    }
-
-    ui->listFilters->addItem(new CFilterListItem(strName.c_str(), canid, mask, dlg.getInverted()));
-  }
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// onDeleteFilter
-//
-
-void
-CDlgConnSettingsRawCan::onDeleteFilter(void)
-{
-  if (QMessageBox::Yes == QMessageBox::question(this,
-                                                tr(APPNAME),
-                                                tr("Do you really want to delete filter?"),
-                                                QMessageBox::Yes | QMessageBox::No)) {
-
-    CFilterListItem* item = (CFilterListItem*)ui->listFilters->takeItem(ui->listFilters->currentRow());
-
-    if (nullptr == item) {
-      QMessageBox::warning(this, tr(APPNAME), tr("A filter must be selected from the list before you can delete it"), QMessageBox::Ok);
-      return;
-    }
-
-    delete item;
-  }
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// onEditFilter
-//
-
-void
-CDlgConnSettingsRawCan::onEditFilter(void)
-{
-
-  CFilterListItem* item = (CFilterListItem*)ui->listFilters->currentItem();
-
-  if (nullptr == item) {
-    QMessageBox::warning(this, tr(APPNAME), tr("A filter must be selected from the list before you can edit it"), QMessageBox::Ok);
+  if (nullptr == pobj) {
     return;
   }
+  m_conn = *pobj;
+  rawcan::migrateLegacy(m_conn);
 
-  CDlgLevel1Filter dlg(this);
+  m_editName->setText(QString::fromStdString(m_conn.value("name", std::string())));
 
-  dlg.setDescription(item->m_name.toStdString());
+  const QString plugin = QString::fromStdString(m_conn.value("plugin", std::string()));
+  if (!plugin.isEmpty()) {
+    int idx = m_comboPlugin->findData(plugin);
+    if (idx < 0) {
+      // Not installed here: keep the setting
+      m_comboPlugin->addItem(tr("%1 (not installed)").arg(plugin), plugin);
+      idx = m_comboPlugin->count() - 1;
+    }
+    m_comboPlugin->setCurrentIndex(idx);
+  }
+  onPluginChanged(m_comboPlugin->currentIndex());
 
-  dlg.setVscpPriorityFilter(vscp_getHeadFromCANALid(item->m_filter) >> 5);
-  dlg.setVscpPriorityMask(vscp_getHeadFromCANALid(item->m_mask) >> 5);
-
-  if (vscp_getHeadFromCANALid(item->m_mask) & VSCP_HEADER_HARD_CODED) {
-    dlg.setHardcoded(true);
+  const QString device = QString::fromStdString(m_conn.value("device", std::string()));
+  const int didx       = m_comboDevice->findData(device);
+  if (didx >= 0) {
+    m_comboDevice->setCurrentIndex(didx);
   }
   else {
-    dlg.setHardcoded(false);
+    m_comboDevice->setEditText(device);
   }
 
-  dlg.setVscpClassFilter(vscp_getVscpClassFromCANALid(item->m_filter));
-  dlg.setVscpClassMask(vscp_getVscpClassFromCANALid(item->m_mask));
+  setBitrate(m_comboBitrate, m_conn.value("bitrate", 0));
+  m_chkCanFd->setChecked(m_conn.value("canfd", false));
+  setBitrate(m_comboDataBitrate, m_conn.value("databitrate", 0));
+  m_chkReceiveOwn->setChecked(m_conn.value("receiveown", true));
 
-  dlg.setVscpTypeFilter(vscp_getVscpTypeFromCANALid(item->m_filter));
-  dlg.setVscpTypeMask(vscp_getVscpTypeFromCANALid(item->m_mask));
-
-  dlg.setVscpNodeIdFilter(item->m_filter & 0xff);
-  dlg.setVscpNodeIdMask(item->m_mask & 0xff);
-
-restart:
-  if (QDialog::Accepted == dlg.exec()) {
-
-    std::string strName = dlg.getDescription();
-    if (!strName.length()) {
-      QMessageBox::warning(this, tr(APPNAME), tr("The filter need a description"), QMessageBox::Ok);
-      goto restart;
-    }
-
-    item->m_name = strName.c_str();
-    item->setText(strName.c_str());
-
-    // Save the filter
-    vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
-
-    item->m_filter = vscp_getCANALidFromData(dlg.getVscpPriorityFilter(),
-                                             dlg.getVscpClassFilter(),
-                                             dlg.getVscpTypeFilter());
-    item->m_filter += dlg.getVscpNodeIdFilter();
-    if (dlg.getHardcoded()) {
-      item->m_filter |= (1 << 25);
-    }
-
-    item->m_mask = vscp_getCANALidFromData(dlg.getVscpPriorityMask(),
-                                           dlg.getVscpClassMask(),
-                                           dlg.getVscpTypeMask());
-    item->m_mask += dlg.getVscpNodeIdMask();
-    if (dlg.getHardcoded()) {
-      item->m_mask |= (1 << 25);
-    }
-
-    item->m_bInvert = dlg.getInverted();
+  m_editPath->setText(QString::fromStdString(m_conn.value("path", std::string())));
+  m_editConfig->setText(QString::fromStdString(m_conn.value("config", std::string())));
+  if (m_conn.contains("flags") && m_conn["flags"].is_number()) {
+    m_editFlags->setText(QString::number(m_conn["flags"].get<uint32_t>()));
   }
+
+  const int iidx = m_comboInterface->findData(QString::fromStdString(m_conn.value("interface", std::string(IF_QTCAN))));
+  m_comboInterface->setCurrentIndex((iidx >= 0) ? iidx : 0);
+  onInterfaceChanged(m_comboInterface->currentIndex());
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// onSetFlags
-//
-
-void
-CDlgConnSettingsRawCan::onSetFlags(void)
-{
-  CFilterListItem* item = (CFilterListItem*)ui->listFilters->currentItem();
-
-  if (nullptr == item) {
-    QMessageBox::warning(this, tr(APPNAME), tr("A filter must be selected from the list before you can set it"), QMessageBox::Ok);
-    return;
-  }
-
-  CDlgSocketCanFlags dlg(this);
-
-  dlg.setDebug(getFlags() & vscpClientSocketCan::FLAG_ENABLE_DEBUG);
-  dlg.setFd(getFlags() & vscpClientSocketCan::FLAG_FD_MODE);
-
-  if (QDialog::Accepted == dlg.exec()) {
-    uint32_t flags = 0;
-    if (dlg.getDebug())
-      flags |= vscpClientSocketCan::FLAG_ENABLE_DEBUG;
-    if (dlg.getFd())
-      flags |= vscpClientSocketCan::FLAG_FD_MODE;
-    setFlags(flags);
-  }
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// onCloneFilter
-//
-
-void
-CDlgConnSettingsRawCan::onCloneFilter(void)
-{
-
-  CFilterListItem* item = (CFilterListItem*)ui->listFilters->currentItem();
-
-  if (nullptr == item) {
-    QMessageBox::warning(this, tr(APPNAME), tr("A filter must be selected from the list before you can clone it"), QMessageBox::Ok);
-    return;
-  }
-
-  ui->listFilters->addItem(new CFilterListItem(item->m_name, item->m_filter, item->m_mask, item->m_bInvert));
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// onTestConnection
-//
-
-void
-CDlgConnSettingsRawCan::onTestConnection(void)
-{
-  int rv;
-  m_clientSocketcan.init(getDevice().toStdString(),
-                         "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00",
-                         getFlags(),
-                         getResponseTimeout());
-
-  if (VSCP_ERROR_SUCCESS != (rv = m_clientSocketcan.connect())) {
-    QString errorstr = tr("Failed to connect to interface. [%1] rv=%2").arg(getDevice().arg(rv));
-    QMessageBox::question(this,
-                          tr(APPNAME),
-                          errorstr.arg(rv),
-                          QMessageBox::Ok);
-  }
-  else {
-    QMessageBox::question(this,
-                          tr(APPNAME),
-                          tr("Successful connect"),
-                          QMessageBox::Ok);
-  }
-
-  if (VSCP_ERROR_SUCCESS != (rv = m_clientSocketcan.disconnect())) {
-    QMessageBox::question(this,
-                          tr(APPNAME),
-                          tr("Failed to disconnect from interface."),
-                          QMessageBox::Ok);
-  }
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// showHelp
-//
-
-void
-CDlgConnSettingsRawCan::showHelp(void)
-{
-  QString link = "https://grodansparadis.github.io/vscp-works-qt/#/rawcan_window";
-  QDesktopServices::openUrl(QUrl(link));
-}
-
-#endif // __linux__

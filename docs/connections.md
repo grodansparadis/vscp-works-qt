@@ -21,7 +21,7 @@ VSCP Works can communicate with many different hardware devices using a range of
 
 In addition, there are three groups of *raw* connections that are not limited to VSCP traffic:
 
-  * **Raw CAN Connections** - A SocketCAN device used by the [CAN raw explorer](rawcan_window.md) to look at and send plain CAN/CAN FD frames (Linux only).
+  * **Raw CAN Connections** - A CAN interface (Qt CAN bus plugin or CANAL driver) used by the [CAN raw explorer](rawcan_window.md) to look at and send plain CAN/CAN FD frames. See [Raw CAN](connection_rawcan.md).
   * **Raw MQTT Connections** - An MQTT broker used by the [MQTT raw explorer](mqtt_explorer_window.md) to look at and publish any MQTT traffic.
   * **Raw RS-232 Connections** - A serial port opened in the [RS-232 terminal](rs232_window.md), a terminal in the style of minicom. See [Raw RS-232](connection_rs232.md).
 
@@ -74,7 +74,8 @@ Right-clicking a connection in the tree view gives the following options:
 | Save session data to file | Save the connection definition to a JSON file. |
 | Add new connection | Add a new connection of any type. |
 | Session | Open a [session window](session_window.md). |
-| CAN raw explorer | Open a [CAN raw explorer](rawcan_window.md) using the device of the connection (Socketcan connections only). |
+| CAN raw explorer | Open a [CAN raw explorer](rawcan_window.md) using the device of the connection (Socketcan connections, Linux). |
+| CAN frame session | Open the [CAN raw explorer](rawcan_window.md) for the connection (raw CAN connections only). Double-clicking a raw CAN connection also opens it. |
 | MQTT raw explorer | Open an [MQTT raw explorer](mqtt_explorer_window.md) using the broker of the connection (MQTT connections only). |
 | RS-232 terminal | Open an [RS-232 terminal](rs232_window.md) on the port of the connection (raw RS-232 connections only). Double-clicking a raw RS-232 connection also opens it. |
 | Configuration | Open a [configuration window](config_window.md). |

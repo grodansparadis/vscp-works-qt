@@ -168,7 +168,6 @@ FORMS += src/mainwindow.ui \
     src/cdlgconnsettingsmulticast.ui \
     src/cdlgconnsettingslevel2.ui \
     src/cdlgconnsettingsrest.ui \
-    src/cdlgconnsettingsrawcan.ui \
     src/cdlgconnsettingsrawmqtt.ui \
     src/cfrmsession.ui \
     src/cdlgnewconnection.ui \

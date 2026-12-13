@@ -31,6 +31,7 @@
     * [Level II driver](connection_level2.md)
     * [Bluetooth LE](connection_ble.md)
     * [Raw RS-232](connection_rs232.md)
+    * [Raw CAN](connection_rawcan.md)
     * [Passwords and keys](passwords_and_keys.md)
 
 * **Session window**

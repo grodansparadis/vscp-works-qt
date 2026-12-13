@@ -368,6 +368,12 @@ qt_add_executable(${PROJECT_NAME}
   src/cfrmmqttexplorer.cpp
   src/cfrmrawcansession.h
   src/cfrmrawcansession.cpp
+  src/canalcanbusdevice.h
+  src/canalcanbusdevice.cpp
+  src/rawcanconn.h
+  src/rawcanconn.cpp
+  src/cdlgconnsettingsrawcan.h
+  src/cdlgconnsettingsrawcan.cpp
   src/cfrmblesession.h
   src/cfrmblesession.cpp
   src/cdlgconnsettingsble.h
@@ -805,11 +811,40 @@ if(BUILD_TESTING)
   target_link_libraries(rs232_kermit_regressions PRIVATE Qt6::Core)
   add_test(NAME rs232_kermit_regressions COMMAND rs232_kermit_regressions)
   set_tests_properties(rs232_kermit_regressions PROPERTIES TIMEOUT 60)
+  # Raw CAN window: CANAL drivers as Qt CAN bus devices, through a loopback
+  # CANAL driver built with (fd) and without (std) the CAN FD functions
+  foreach(_loopback fd std)
+    add_library(canal_loopback_${_loopback} MODULE test/canal_loopback_driver.cpp)
+    target_include_directories(canal_loopback_${_loopback} PRIVATE ${vscp_SOURCE_DIR}/src/vscp/common)
+    set_target_properties(canal_loopback_${_loopback} PROPERTIES PREFIX "" AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+  endforeach()
+  target_compile_definitions(canal_loopback_fd PRIVATE LOOPBACK_FD)
+  add_executable(rawcan_canal_regressions
+    test/rawcan_canal_regressions.cpp
+    src/canalcanbusdevice.h
+    src/canalcanbusdevice.cpp
+    src/rawcanconn.cpp
+  )
+  target_include_directories(rawcan_canal_regressions PRIVATE
+    ${vscp_SOURCE_DIR}/src/vscp/common
+    ${VSCP_NLOHMANN_INCLUDE_DIR}
+  )
+  target_compile_definitions(rawcan_canal_regressions PRIVATE
+    LOOPBACK_FD_DRIVER="$<TARGET_FILE:canal_loopback_fd>"
+    LOOPBACK_STD_DRIVER="$<TARGET_FILE:canal_loopback_std>"
+  )
+  add_dependencies(rawcan_canal_regressions canal_loopback_fd canal_loopback_std)
+  target_link_libraries(rawcan_canal_regressions PRIVATE Qt6::Core Qt6::SerialBus)
+  add_test(NAME rawcan_canal_regressions COMMAND rawcan_canal_regressions)
+  set_tests_properties(rawcan_canal_regressions PROPERTIES TIMEOUT 60)
+
   if(NOT WIN32)
     add_executable(explorer_regressions
       test/explorer_regressions.cpp
       src/cfrmmqttexplorer.h
       src/cfrmrawcansession.h
+      src/canalcanbusdevice.cpp
+      src/rawcanconn.cpp
       src/explorerstyle.cpp
     )
     target_include_directories(explorer_regressions PRIVATE

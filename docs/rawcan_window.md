@@ -1,16 +1,17 @@
-# CAN raw explorer (SocketCAN frame session)
+# CAN raw explorer (CAN frame session)
 
-The CAN raw explorer works with plain CAN frames instead of VSCP events. Use it to look at all traffic on a CAN bus, also traffic that is not VSCP, and to send arbitrary standard, extended or CAN FD frames. It is only available on systems with SocketCAN support (Linux).
+The CAN raw explorer works with plain CAN frames instead of VSCP events. Use it to look at all traffic on a CAN bus, also traffic that is not VSCP, and to send arbitrary standard, extended or CAN FD frames. The CAN interface is a Qt CAN bus plugin (SocketCAN, PEAK, SYS TEC, Tiny-CAN, Vector, Qt's virtual CAN bus...) or a CANAL driver, see [Raw CAN](connection_rawcan.md). It is available on Windows, Linux and macOS.
 
 ## Opening the window
 
 There are three ways to open a CAN raw explorer window:
 
-- Right-click on a **Socketcan** connection in the main window connection tree and select `CAN raw explorer`. The SocketCAN device of that connection is used.
-- Right-click on the **Raw CAN Connections** item in the connection tree and select `Add new raw CAN connection...`, or choose **Raw CAN** in the `File/New connection...` dialog. A raw CAN connection holds the SocketCAN device name (for example `vcan0` or `can0`), a response timeout, option flags and receive filters. Raw CAN connections can be tested with the `Test connection` button in the dialog.
-- Select `SocketCAN frame session...` in the main window **File** menu or on the toolbar.
+- Double-click a raw CAN connection, or right-click it and select `CAN frame session`.
+- Right-click on the **Raw CAN Connections** item in the connection tree and select `Add new raw CAN connection...`, or choose **Raw CAN** in the `File/New connection...` dialog. See [Raw CAN](connection_rawcan.md) for the settings.
+- Select `CAN frame session...` in the main window **File** menu or on the toolbar. With no raw CAN connection selected a new one is made first.
+- On Linux, right-click a **Socketcan** connection and select `CAN raw explorer`. The connection can then be copied to the raw CAN connections.
 
-The window title shows the CAN interface that is used, for example `CAN frame session - can0`.
+The window title shows the CAN interface that is used, for example `CAN frame session - socketcan can0`, `CAN frame session - peakcan usb0` or `CAN frame session - CANAL vscpl1drv-peak`.
 
 ## Connecting
 

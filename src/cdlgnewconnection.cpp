@@ -107,11 +107,15 @@ CDlgNewConnection::addConnectionItems(void)
   ui->listWidgetConnectionTypes->addItem(itemSocketcan);
   itemSocketcan->setToolTip("VSCP over socketcan");
 
-  QListWidgetItem* itemRawCan =
-    new QListWidgetItem(iconSocketcan, QString::fromUtf8("Raw CAN"), nullptr, VSCPWORKS_NEWCONN_RAWCAN);
-  itemRawCan->setToolTip(tr("SocketCAN raw frame session: any CAN and CAN FD frames, not only VSCP"));
-  ui->listWidgetConnectionTypes->addItem(itemRawCan);
 #endif
+
+  const QIcon iconRawCan      = QIcon::fromTheme("network-transmit-receive", QIcon(":add.png"));
+  QListWidgetItem* itemRawCan =
+    new QListWidgetItem(iconRawCan, QString::fromUtf8("Raw CAN"), nullptr, VSCPWORKS_NEWCONN_RAWCAN);
+  itemRawCan->setToolTip(tr("Raw CAN frame session (any CAN and CAN FD frames, not only VSCP) through a "
+                            "Qt CAN bus plugin (SocketCAN, PEAK, SYS TEC, Tiny-CAN, Vector, virtual CAN...) "
+                            "or a CANAL driver"));
+  ui->listWidgetConnectionTypes->addItem(itemRawCan);
 
   const QIcon iconTcpIp      = QIcon::fromTheme("network-transmit-receive", QIcon(":add.png"));
   QListWidgetItem* itemTcpIp = new QListWidgetItem(iconTcpIp, QString::fromUtf8("TCP/IP"), nullptr, static_cast<int>(CVscpClient::connType::TCPIP));

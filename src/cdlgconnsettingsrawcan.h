@@ -4,8 +4,7 @@
 //
 // The MIT License (MIT)
 //
-// Copyright (C) 2000-2026 Ake Hedman, Grodans Paradis AB
-// <info@grodansparadis.com>
+// Copyright © 2000-2026 Ake Hedman, the VSCP project <info@vscp.org>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -14,8 +13,8 @@
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
 //
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
 //
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -29,128 +28,72 @@
 #ifndef CDLGCONNSETTINGSRAWCAN_H
 #define CDLGCONNSETTINGSRAWCAN_H
 
-#if defined(__linux__)
-
-#include "vscp-client-socketcan.h"
-
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
-#include <QListWidgetItem>
-#include <QList>
+#include <QLabel>
+#include <QLineEdit>
+#include <QStackedWidget>
 
-namespace Ui {
-class CDlgConnSettingsRawCan;
-}
+#include "rawcanconn.h"
 
-
+/*!
+  Settings of a raw CAN connection: a Qt CAN bus plugin or a CANAL driver.
+  The connection fields are described in rawcanconn.h.
+*/
 class CDlgConnSettingsRawCan : public QDialog
 {
-    Q_OBJECT
+  Q_OBJECT
 
 public:
-    
+  explicit CDlgConnSettingsRawCan(QWidget* parent = nullptr);
+  ~CDlgConnSettingsRawCan();
 
-public:
-    explicit CDlgConnSettingsRawCan(QWidget *parent = nullptr);
-    ~CDlgConnSettingsRawCan();
+  void setInitialFocus(void);
 
-    typedef struct filterlist {
-        QString m_name;
-        uint32_t m_filter;
-        uint32_t m_mask;
-        bool m_bInvert;
-    } filterlist;
+  /// Connection name
+  QString getName(void);
 
-    /*!
-        Set inital focus to description
-    */
-    void setInitialFocus(void);
+  /// Connection object from the dialog
+  json getJson(void);
 
-    /*!
-        Called when the test connection is clicked
-    */
-    void onTestConnection(void);
-
-    /*!
-        Setters/getters for JSON config object
-    */
-    json getJson(void);
-    void setJson(const json *pobj);
-
-
-    /*!
-        Setters/getters for name/description
-    */
-    QString getName(void);
-    void setName(const QString& str);
-
-    /*!
-        Setters/getters for device
-    */
-    QString getDevice(void);
-    void setDevice(const QString& str);
-
-    /*!
-        Setters/getters for flags
-    */
-    uint32_t getFlags(void);
-    void setFlags(uint32_t flags);
-
-    /*!
-        Setters/getters for timeout
-    */
-    uint32_t getResponseTimeout(void);
-    void setResponseTimout(uint32_t timeout);
-
- public slots:
-
-    void onClicked(QListWidgetItem* item);
-
-    void onDoubleClicked(QListWidgetItem* item);
-
-    /*!
-        Pop up menu for filter list
-    */
-    void showContextMenu(const QPoint& pos);
-
-    /*!
-        Called when the add filter button is clicked
-    */
-    void onAddFilter(void);
-
-    /*!
-        Called when the delete filter button is clicked
-    */
-    void onDeleteFilter(void);
-
-    /*!
-        Called when the delete filter button is clicked
-    */
-    void onEditFilter(void);
-
-    /*!
-        Called when the clone filter button is clicked
-    */
-    void onCloneFilter(void);
-
-    /*!
-        Called when the set filter button is clicked
-    */
-    void onSetFlags(void);
+  /// Fill the dialog from a connection object
+  void setJson(const json* pobj);
 
 private slots:
-    void showHelp();    
+  void onInterfaceChanged(int index);
+  void onPluginChanged(int index);
+  void refreshDevices(void);
+  void browseDriver(void);
+  void canalSettings(void);
+  void validateAndAccept(void);
 
 private:
+  /// The selected or typed device name
+  QString deviceName(void) const;
 
-    Ui::CDlgConnSettingsRawCan *ui;
+  /// Selected plugin name
+  QString pluginName(void) const;
 
-    /// JSON configuration object
-    json m_jsonConfig;
+  json m_conn;
 
-    /// SocketCan client
-    vscpClientSocketCan m_clientSocketcan;
+  QLineEdit* m_editName;
+  QComboBox* m_comboInterface;
+  QStackedWidget* m_stack;
+
+  // Qt CAN bus plugin
+  QComboBox* m_comboPlugin;
+  QComboBox* m_comboDevice;
+  QLabel* m_labelHint;
+  QComboBox* m_comboBitrate;
+  QCheckBox* m_chkCanFd;
+  QComboBox* m_comboDataBitrate;
+  QCheckBox* m_chkReceiveOwn;
+
+  // CANAL driver
+  QLineEdit* m_editPath;
+  QLineEdit* m_editConfig;
+  QLineEdit* m_editFlags;
 };
-
-#endif  // WIN23
 
 #endif // CDLGCONNSETTINGSRAWCAN_H

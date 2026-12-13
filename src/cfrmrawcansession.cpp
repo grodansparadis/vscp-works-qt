@@ -30,15 +30,16 @@
 #include <pch.h>
 #endif
 
-#ifndef WIN32
-
 #include "cfrmrawcansession.h"
+#include "canalcanbusdevice.h"
+#include "rawcanconn.h"
 #include "explorerstyle.h"
 #include "vscpworks.h"
 #include <QSettings>
 
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -56,32 +57,74 @@
 
 namespace {
 
-QString
-resolveCanBusBackendName()
+/// Bit rate setting from the connection, 0 if none
+int
+connBitrate(const json& conn, const char* key)
 {
-  const QStringList availablePlugins = QCanBus::instance()->plugins();
-  const QStringList preferredBackends = []() {
-#if defined(Q_OS_LINUX)
-    return QStringList{QStringLiteral("socketcan")};
-#elif defined(Q_OS_WIN)
-    return QStringList{QStringLiteral("peakcan"), QStringLiteral("virtualcan"), QStringLiteral("socketcan")};
-#elif defined(Q_OS_MACOS)
-    return QStringList{QStringLiteral("virtualcan"), QStringLiteral("socketcan")};
-#else
-    return QStringList{QStringLiteral("socketcan")};
-#endif
-  }();
-
-  for (const QString& backend : preferredBackends) {
-    if (availablePlugins.contains(backend)) {
-      return backend;
-    }
-  }
-
-  return preferredBackends.isEmpty() ? QString() : preferredBackends.first();
+  return (conn.contains(key) && conn[key].is_number_integer()) ? conn[key].get<int>() : 0;
 }
 
 } // namespace
+
+///////////////////////////////////////////////////////////////////////////////
+// createRawCanDevice
+//
+// The CAN bus device for a raw CAN connection: a Qt CAN bus plugin or a
+// CANAL driver. Returns nullptr and sets err on failure.
+
+QCanBusDevice*
+createRawCanDevice(const json& conn, QString& err)
+{
+  const std::string iface = conn.value("interface", std::string("qtcan"));
+
+  if ("canal" == iface) {
+    const QString path   = QString::fromStdString(conn.value("path", std::string()));
+    const QString config = QString::fromStdString(conn.value("config", std::string()));
+    const quint32 flags  = (conn.contains("flags") && conn["flags"].is_number()) ? conn["flags"].get<uint32_t>() : 0;
+    if (path.isEmpty()) {
+      err = QObject::tr("No CANAL driver is set for this connection.");
+      return nullptr;
+    }
+    return new CanalCanBusDevice(path, config, flags);
+  }
+
+  const QString plugin = QString::fromStdString(conn.value("plugin", std::string("socketcan")));
+  const QString device = QString::fromStdString(conn.value("device", std::string()));
+  if (device.isEmpty()) {
+    err = QObject::tr("No CAN interface is configured for this connection.");
+    return nullptr;
+  }
+  if (!QCanBus::instance()->plugins().contains(plugin)) {
+    err = QObject::tr("The Qt CAN bus plugin \"%1\" is not installed. Installed plugins: %2")
+            .arg(plugin, QCanBus::instance()->plugins().join(", "));
+    return nullptr;
+  }
+
+  QString errorString;
+  QCanBusDevice* dev = QCanBus::instance()->createDevice(plugin, device, &errorString);
+  if (nullptr == dev) {
+    err = QObject::tr("Failed to create the %1 CAN device %2: %3")
+            .arg(plugin, device, errorString.isEmpty() ? QObject::tr("unknown error") : errorString);
+    return nullptr;
+  }
+
+  // Only what is set: plugins reject keys they do not know
+  const int rate = connBitrate(conn, "bitrate");
+  if (rate > 0) {
+    dev->setConfigurationParameter(QCanBusDevice::BitRateKey, rate);
+  }
+  if (conn.value("canfd", false)) {
+    dev->setConfigurationParameter(QCanBusDevice::CanFdKey, true);
+    const int dataRate = connBitrate(conn, "databitrate");
+    if (dataRate > 0) {
+      dev->setConfigurationParameter(QCanBusDevice::DataBitRateKey, dataRate);
+    }
+  }
+  if (conn.value("receiveown", false)) {
+    dev->setConfigurationParameter(QCanBusDevice::ReceiveOwnKey, true);
+  }
+  return dev;
+}
 
 // ----------------------------------------------------------------------------
 
@@ -137,9 +180,12 @@ CFrmRawCanSession::CFrmRawCanSession(QWidget* parent, json* pconn)
     m_connObject,
     QCoreApplication::instance()->property("defaultDarkTheme").toBool());
 
-  if (m_connObject.contains("device") && m_connObject["device"].is_string()) {
-    m_interfaceName = m_connObject["device"].get<std::string>().c_str();
+  rawcan::migrateLegacy(m_connObject);
+  if (m_connObject.is_object() && m_connObject.contains("type")) {
+    m_interfaceName = rawcan::describe(m_connObject);
   }
+
+  m_templateKey = rawcan::templateKey(m_connObject);
   setupUi();
   loadTemplatesFromDisk();
   refreshTemplatesView();
@@ -478,46 +524,20 @@ CFrmRawCanSession::connectOrDisconnect()
     return;
   }
 
-  if (m_interfaceName.isEmpty()) {
-    QMessageBox::warning(this,
-                         tr("VSCP Works"),
-                         tr("No CAN interface is configured for this connection."),
-                         QMessageBox::Ok);
-    return;
-  }
-
-  const QString backendName = resolveCanBusBackendName();
-  if (backendName.isEmpty()) {
-    QMessageBox::warning(this,
-                         tr("VSCP Works"),
-                         tr("No Qt CAN bus backend is available on this platform."),
-                         QMessageBox::Ok);
-    setConnectedState(false);
-    return;
-  }
-
-  QString errorString;
-  m_canDevice = QCanBus::instance()->createDevice(backendName,
-                                                  m_interfaceName,
-                                                  &errorString);
+  QString err;
+  m_canDevice = createRawCanDevice(m_connObject, err);
   if (nullptr == m_canDevice) {
-    QMessageBox::warning(this,
-                         tr("VSCP Works"),
-                         tr("Failed to create %1 CAN device: %2")
-                           .arg(backendName)
-                           .arg(errorString.isEmpty() ? tr("no backend available") : errorString),
-                         QMessageBox::Ok);
+    QMessageBox::warning(this, tr("VSCP Works"), err, QMessageBox::Ok);
     setConnectedState(false);
     return;
   }
-
-  m_canDevice->setConfigurationParameter(QCanBusDevice::CanFdKey, true);
-  m_canDevice->setConfigurationParameter(QCanBusDevice::ReceiveOwnKey, true);
+  m_canDevice->setParent(this);
 
   connect(m_canDevice, &QCanBusDevice::framesReceived, this, &CFrmRawCanSession::processReceivedFrames);
   connect(m_canDevice, &QCanBusDevice::errorOccurred, this, &CFrmRawCanSession::processError);
 
-  if (!m_canDevice->connectDevice()) {
+  if (!m_canDevice->connectDevice() || (QCanBusDevice::ConnectedState != m_canDevice->state() &&
+                                         QCanBusDevice::ConnectingState != m_canDevice->state())) {
     QMessageBox::warning(this,
                          tr("VSCP Works"),
                          tr("Failed to connect to interface %1: %2")
@@ -901,7 +921,7 @@ CFrmRawCanSession::sendSelectedTemplate()
 void
 CFrmRawCanSession::loadTemplatesFromDisk()
 {
-  const QString settingsKey = QStringLiteral("rawcan/templates/%1").arg(m_interfaceName.isEmpty() ? QStringLiteral("default") : m_interfaceName);
+  const QString settingsKey = QStringLiteral("rawcan/templates/%1").arg(m_templateKey.isEmpty() ? QStringLiteral("default") : m_templateKey);
   QSettings settings;
   const int count = settings.value(settingsKey + "/count", 0).toInt();
   m_savedTemplates.clear();
@@ -925,7 +945,7 @@ CFrmRawCanSession::loadTemplatesFromDisk()
 void
 CFrmRawCanSession::saveTemplatesToDisk()
 {
-  const QString settingsKey = QStringLiteral("rawcan/templates/%1").arg(m_interfaceName.isEmpty() ? QStringLiteral("default") : m_interfaceName);
+  const QString settingsKey = QStringLiteral("rawcan/templates/%1").arg(m_templateKey.isEmpty() ? QStringLiteral("default") : m_templateKey);
   QSettings settings;
   settings.remove(settingsKey);
   settings.setValue(settingsKey + "/count", m_savedTemplates.size());
@@ -1625,4 +1645,3 @@ CFrmRawCanSession::frameFlagsToString(const QCanBusFrame& frame) const
   return flags.join("|");
 }
 
-#endif // !WIN32

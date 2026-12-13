@@ -48,7 +48,7 @@ Right-click the connection in the tree view and select the window you want to op
 
 ## Open a raw CAN frame session
 
-For SocketCAN connections there is also a dedicated frame window, available from the connection's right-click menu as **CAN raw explorer**. It can send and receive both standard CAN and CAN FD frames. Press `Connect` in the window to open the interface.
+For SocketCAN connections there is also a dedicated frame window, available from the connection's right-click menu as **CAN raw explorer**. The connection is then copied to a [raw CAN](connection_rawcan.md) connection. The window can send and receive both standard CAN and CAN FD frames.
 
 The payload field accepts hex bytes (`11 22 33` or `112233`) or comma-separated byte values, where `0x` means hexadecimal, `0o` octal, `0b` binary and values without a prefix are decimal, for example `0x11,0o10,0b11,4`.
 

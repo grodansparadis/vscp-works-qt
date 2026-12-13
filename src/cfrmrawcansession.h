@@ -29,8 +29,6 @@
 #ifndef CFRMRAWCANSESSION_H
 #define CFRMRAWCANSESSION_H
 
-#ifndef WIN32
-
 #include <QtSerialBus/QCanBusDevice>
 #include <QtSerialBus/QCanBusFrame>
 
@@ -56,6 +54,17 @@
 
 #include <nlohmann/json.hpp>
 using json = nlohmann::json;
+
+/*!
+  The CAN bus device for a raw CAN connection: a Qt CAN bus plugin or a
+  CANAL driver (see cdlgconnsettingsrawcan.h for the connection fields).
+  The device is not connected yet.
+  @param conn Connection object
+  @param err Gets the reason on failure
+  @return The device, or nullptr on failure
+*/
+QCanBusDevice*
+createRawCanDevice(const json& conn, QString& err);
 
 class CFrmRawCanSession : public QDialog
 {
@@ -157,7 +166,8 @@ private:
   QString frameFlagsToString(const QCanBusFrame& frame) const;
 
   json m_connObject;
-  QString m_interfaceName;
+  QString m_interfaceName; // Description of the interface
+  QString m_templateKey;   // Settings key for the saved frames
 
   QCanBusDevice* m_canDevice;
   QVector<FrameRecord> m_frameHistory;
@@ -207,6 +217,5 @@ private:
   QAction* m_actHelp;
 };
 
-#endif // !WIN32
 
 #endif // CFRMRAWCANSESSION_H

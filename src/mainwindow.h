@@ -186,6 +186,8 @@ private slots:
     void editLevel2Connection(treeWidgetItemConn *itemConn);
     void editBleConnection(treeWidgetItemConn *itemConn);
     void editRs232Connection(treeWidgetItemConn *itemConn);
+    void editRawCanConnection(treeWidgetItemConn *itemConn);
+    void openRawCanWindow(json *pconn);
 
     void openConnectionSettingsDialog(CVscpClient::connType type);
 

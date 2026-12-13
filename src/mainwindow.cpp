@@ -78,6 +78,10 @@
 #include "cfrmblesession.h"
 #include "cdlgconnsettingsble.h"
 #include "cdlgconnsettingsrs232.h"
+#include "cdlgconnsettingsrawcan.h"
+
+static_assert(VSCPWORKS_CONNTYPE_RAWCAN == VSCPWORKS_NEWCONN_RAWCAN,
+              "A raw CAN connection is stored with the number of its new connection selection");
 #include "cfrmrs232session.h"
 #include "cfrmsession.h"
 #include "cfrmmqttexplorer.h"
@@ -336,6 +340,9 @@ extractImportedConnection(json& conn, QString& err)
     else if ("rs232" == normalized || "rs-232" == normalized || "serial" == normalized) {
       conn["type"] = VSCPWORKS_CONNTYPE_RS232;
     }
+    else if ("rawcan" == normalized || "raw can" == normalized) {
+      conn["type"] = VSCPWORKS_CONNTYPE_RAWCAN;
+    }
     else {
       bool ok = false;
       const int numericType = type.toInt(&ok);
@@ -354,6 +361,9 @@ extractImportedConnection(json& conn, QString& err)
     err = QObject::tr("Imported connection type is invalid.");
     return false;
   }
+
+  // Raw CAN connections from earlier versions (SocketCAN with "raw")
+  rawcan::migrateLegacy(conn);
 
   conn["uuid"] = "";
   return true;
@@ -433,12 +443,30 @@ isRs232Connection(const json* pconn)
          (VSCPWORKS_CONNTYPE_RS232 == (*pconn)["type"].get<int>());
 }
 
+/// True for a raw CAN connection (the raw CAN frame window, no CVscpClient)
+bool
+isRawCanConnection(const json* pconn)
+{
+  return (nullptr != pconn) && pconn->contains("type") && (*pconn)["type"].is_number_integer() &&
+         (VSCPWORKS_CONNTYPE_RAWCAN == (*pconn)["type"].get<int>());
+}
+
+/// True for connections handled by VSCP Works itself (no VSCP client)
+bool
+isNonVscpConnection(const json* pconn)
+{
+  return isBleConnection(pconn) || isRs232Connection(pconn) || isRawCanConnection(pconn);
+}
+
 /// Message for windows that need a VSCP connection
 QString
 notVscpConnectionMessage(const json* pconn)
 {
   if (isRs232Connection(pconn)) {
     return QObject::tr("This is not available for raw RS-232 connections. Use the RS-232 terminal window.");
+  }
+  if (isRawCanConnection(pconn)) {
+    return QObject::tr("This is not available for raw CAN connections. Use the CAN frame session window.");
   }
   return QObject::tr("This is not available for Bluetooth LE connections. "
                      "Use the Bluetooth LE session window.");
@@ -628,10 +656,9 @@ MainWindow::MainWindow()
   // Raw CAN
   QStringList strlist_rawcan(QString(tr("Raw CAN Connections")).split(','));
   m_topitem_rawcan =
-    new QTreeWidgetItem(strlist_rawcan,
-                        static_cast<int>(CVscpClient::connType::SOCKETCAN));
+    new QTreeWidgetItem(strlist_rawcan, VSCPWORKS_CONNTYPE_RAWCAN);
   m_topitem_rawcan->setIcon(0, iconTest);
-  m_topitem_rawcan->setToolTip(0, "Holds raw VSCP CAN connections.");
+  m_topitem_rawcan->setToolTip(0, "Holds raw CAN connections (Qt CAN bus plugins and CANAL drivers).");
   m_topitem_rawcan->setForeground(0, b);
   m_topitem_rawcan->setFont(0, font);
   m_connTreeTable->addTopLevelItem(m_topitem_rawcan);
@@ -1004,6 +1031,10 @@ MainWindow::addLoadedConnections(void)
       addChildItemToConnectionTree(m_topitem_rs232, j);
       m_topitem_rs232->sortChildren(0, Qt::AscendingOrder);
     }
+    else if (isRawCanConnection(&j)) {
+      addChildItemToConnectionTree(m_topitem_rawcan, j);
+      m_topitem_rawcan->sortChildren(0, Qt::AscendingOrder);
+    }
     else if (j.contains("type") && j["type"].is_number()) {
 
       switch (
@@ -1023,9 +1054,8 @@ MainWindow::addLoadedConnections(void)
 
 #if defined(__linux__)
         case CVscpClient::connType::SOCKETCAN: {
-          QTreeWidgetItem* target = (j.contains("raw") && j["raw"].is_boolean() && j["raw"].get<bool>()) ? m_topitem_rawcan : m_topitem_socketcan;
-          addChildItemToConnectionTree(target, j);
-          target->sortChildren(0, Qt::AscendingOrder);
+          addChildItemToConnectionTree(m_topitem_socketcan, j);
+          m_topitem_socketcan->sortChildren(0, Qt::AscendingOrder);
         } break;
 #endif
 
@@ -1248,6 +1278,10 @@ MainWindow::editConnectionItem(void)
           editRs232Connection(itemConn);
           break;
 
+        case VSCPWORKS_CONNTYPE_RAWCAN:
+          editRawCanConnection(itemConn);
+          break;
+
         default:
           break;
       }
@@ -1350,6 +1384,10 @@ MainWindow::cloneConnectionItem(void)
 
         case VSCPWORKS_CONNTYPE_RS232:
           addChildItemToConnectionTree(m_topitem_rs232, conn_copy);
+          break;
+
+        case VSCPWORKS_CONNTYPE_RAWCAN:
+          addChildItemToConnectionTree(m_topitem_rawcan, conn_copy);
           break;
 
         default:
@@ -1499,7 +1537,7 @@ MainWindow::importConnectionData(const QString& text)
   const bool bUsesSecrets =
     (connType != static_cast<int>(CVscpClient::connType::CANAL)) &&
     (connType != static_cast<int>(CVscpClient::connType::SOCKETCAN)) && (connType != VSCPWORKS_CONNTYPE_BLE) &&
-    (connType != VSCPWORKS_CONNTYPE_RS232);
+    (connType != VSCPWORKS_CONNTYPE_RS232) && (connType != VSCPWORKS_CONNTYPE_RAWCAN);
   if (bUsesSecrets && !SecretStore::hasSecrets(conn)) {
     for (const char* field : { "password", "pwkeyfile" }) {
       if (!conn.contains(field)) {
@@ -1516,6 +1554,16 @@ MainWindow::importConnectionData(const QString& text)
   if (VSCPWORKS_CONNTYPE_RS232 == connType) {
     if (executeConnectionDialog<CDlgConnSettingsRs232>(this, &conn, [this](json& imported) {
           return saveNewConnection(imported, m_topitem_rs232);
+        })) {
+      statusBar()->showMessage(tr("Session data imported"), 2000);
+      return true;
+    }
+    return false;
+  }
+
+  if (VSCPWORKS_CONNTYPE_RAWCAN == connType) {
+    if (executeConnectionDialog<CDlgConnSettingsRawCan>(this, &conn, [this](json& imported) {
+          return saveNewConnection(imported, m_topitem_rawcan);
         })) {
       statusBar()->showMessage(tr("Session data imported"), 2000);
       return true;
@@ -1711,12 +1759,7 @@ MainWindow::onDoubleClicked(QTreeWidgetItem* item)
 
 #if defined(__linux__)
       case static_cast<int>(CVscpClient::connType::SOCKETCAN):
-        if (isRaw) {
-          newRawCanSession();
-        }
-        else {
-          newSession();
-        }
+        newSession();
         break;
 #endif
 
@@ -1755,6 +1798,10 @@ MainWindow::onDoubleClicked(QTreeWidgetItem* item)
 
       case VSCPWORKS_CONNTYPE_RS232:
         newRs232Session();
+        break;
+
+      case VSCPWORKS_CONNTYPE_RAWCAN:
+        newRawCanSession();
         break;
 
       default:
@@ -1811,6 +1858,10 @@ MainWindow::onDoubleClicked(QTreeWidgetItem* item)
 
       case VSCPWORKS_CONNTYPE_RS232:
         newRs232Connection();
+        break;
+
+      case VSCPWORKS_CONNTYPE_RAWCAN:
+        newRawCanConnection();
         break;
 
       default:
@@ -1874,18 +1925,17 @@ MainWindow::showConnectionContextMenu(const QPoint& pos)
 
 #if defined(__linux__)
       case static_cast<int>(CVscpClient::connType::SOCKETCAN):
-        if (QString::compare(item->text(0), tr("Raw CAN Connections"), Qt::CaseInsensitive) == 0) {
-          menu->addAction(QString(tr("Add new raw CAN connection...")),
-                          this,
-                          SLOT(newRawCanSession()));
-        }
-        else {
-          menu->addAction(QString(tr("Add new Socketcan connection...")),
-                          this,
-                          SLOT(newSocketCanConnection()));
-        }
+        menu->addAction(QString(tr("Add new Socketcan connection...")),
+                        this,
+                        SLOT(newSocketCanConnection()));
         break;
 #endif
+
+      case VSCPWORKS_CONNTYPE_RAWCAN:
+        menu->addAction(QString(tr("Add new raw CAN connection...")),
+                        this,
+                        SLOT(newRawCanConnection()));
+        break;
 
       case static_cast<int>(CVscpClient::connType::WS1):
         menu->addAction(QString(tr("Add new websocket WS1 connection...")),
@@ -1946,6 +1996,17 @@ MainWindow::showConnectionContextMenu(const QPoint& pos)
     menu->addAction(QString(tr("Save session data to file")), this, SLOT(saveConnectionDataToFile()));
     menu->addSeparator();
     menu->addAction(QIcon(":/page.png"), QString(tr("Bluetooth LE session")), this, SLOT(newBleSession()));
+  }
+  else if (VSCPWORKS_CONNTYPE_RAWCAN == item->parent()->type()) {
+    // Raw CAN: its own frame window only (no VSCP client behind it)
+    menu->addAction(QString(tr("Add new raw CAN connection")), this, SLOT(newRawCanConnection()));
+    menu->addAction(QString(tr("Edit this connection")), this, SLOT(editConnectionItem()));
+    menu->addAction(QString(tr("Remove this connection")), this, SLOT(removeConnectionItem()));
+    menu->addAction(QString(tr("Clone this connection")), this, SLOT(cloneConnectionItem()));
+    menu->addAction(QString(tr("Copy session data to clipboard")), this, SLOT(copyConnectionDataToClipboard()));
+    menu->addAction(QString(tr("Save session data to file")), this, SLOT(saveConnectionDataToFile()));
+    menu->addSeparator();
+    menu->addAction(QIcon(":/page.png"), QString(tr("CAN frame session")), this, SLOT(newRawCanSession()));
   }
   else if (VSCPWORKS_CONNTYPE_RS232 == item->parent()->type()) {
     // Raw RS-232: its own terminal window only (no VSCP client behind it)
@@ -2482,15 +2543,15 @@ MainWindow::createActions()
   fileMenu->addAction(newMqttExplorerAct);
   fileToolBar->addAction(newMqttExplorerAct);
 
-#ifndef WIN32
   const QIcon newRawCanSessionIcon = QIcon(":/page.png");
   QAction* newRawCanSessionAct =
-    new QAction(newRawCanSessionIcon, tr("SocketCAN &frame session..."), this);
-  newRawCanSessionAct->setStatusTip(tr("Open a SocketCAN raw frame session window"));
+    new QAction(newRawCanSessionIcon, tr("CAN &frame session..."), this);
+  newRawCanSessionAct->setStatusTip(tr("Open a raw CAN frame session window (Qt CAN bus plugin or CANAL driver)"));
   connect(newRawCanSessionAct, &QAction::triggered, this, &MainWindow::newRawCanSession);
   fileMenu->addAction(newRawCanSessionAct);
   fileToolBar->addAction(newRawCanSessionAct);
 
+#ifndef WIN32
   QAction* newBleSessionAct = new QAction(QIcon(":/page.png"), tr("&Bluetooth LE session..."), this);
   newBleSessionAct->setStatusTip(tr("Open a Bluetooth LE session window (VSCP over Bluetooth LE)"));
   connect(newBleSessionAct, &QAction::triggered, this, &MainWindow::newBleSession);
@@ -2902,6 +2963,10 @@ MainWindow::newSession()
         newRs232Session(); // Raw RS-232 has its own terminal window
         continue;
       }
+      if (isRawCanConnection(pconn)) {
+        newRawCanSession(); // Raw CAN has its own frame window
+        continue;
+      }
       const int type = (*pconn)["type"].get<int>();
       CFrmSession* w = new CFrmSession(this, pconn);
       connect(w,
@@ -3027,111 +3092,114 @@ MainWindow::newMqttExplorer()
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// openRawCanWindow
+//
+
+void
+MainWindow::openRawCanWindow(json* pconn)
+{
+  CFrmRawCanSession* w = new CFrmRawCanSession(this, pconn);
+  connect(w, &CFrmRawCanSession::connectionThemeChanged, this, &MainWindow::updateConnectionTheme);
+  w->setAttribute(Qt::WA_DeleteOnClose, true); // Make window close on exit
+  w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+  w->setWindowFlags(Qt::Window);
+  w->show();
+  w->raise();
+  w->activateWindow();
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // newRawCanConnection
 //
-// A new raw CAN connection (a SocketCAN connection with "raw": true), opened in
-// the raw CAN session window when it is saved
+// A new raw CAN connection (Qt CAN bus plugin or CANAL driver), opened in the
+// raw CAN frame window when it is saved
 
 void
 MainWindow::newRawCanConnection()
 {
-#if defined(__linux__)
-  executeConnectionDialog<CDlgConnSettingsSocketCan>(this, nullptr, [this](json& conn) {
-    conn["ui"]["highlight"] = "purple";
-    conn["raw"] = true;
-
+  executeConnectionDialog<CDlgConnSettingsRawCan>(this, nullptr, [this](json& conn) {
     if (!saveNewConnection(conn, m_topitem_rawcan)) {
       return false;
     }
-
-    CFrmRawCanSession* w = new CFrmRawCanSession(this, &conn);
-    connect(w,
-            &CFrmRawCanSession::connectionThemeChanged,
-            this,
-            &MainWindow::updateConnectionTheme);
-    w->setAttribute(Qt::WA_DeleteOnClose, true);
-    w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
-    w->setWindowFlags(Qt::Window);
-    w->show();
-    w->raise();
-    w->activateWindow();
+    openRawCanWindow(&conn);
     return true;
   });
-#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // newRawCanSession
 //
+// Open the raw CAN frame window for the selected raw CAN connections. A
+// selected SocketCAN (VSCP) connection can be copied to a raw CAN connection.
+// With nothing suitable selected a new raw CAN connection is made.
 
 void
 MainWindow::newRawCanSession()
 {
+  bool opened = false;
+
+  for (QTreeWidgetItem* item : m_connTreeTable->selectedItems()) {
+    if ((nullptr == item) || (nullptr == item->parent())) {
+      continue;
+    }
+    json* pconn = ((treeWidgetItemConn*)item)->getJson();
+
+    if (isRawCanConnection(pconn)) {
+      openRawCanWindow(pconn);
+      opened = true;
+      continue;
+    }
+
 #if defined(__linux__)
-  QList<QTreeWidgetItem*> itemList = m_connTreeTable->selectedItems();
-
-  if (itemList.isEmpty() || (itemList.size() == 1 && nullptr != itemList.first() && nullptr == itemList.first()->parent())) {
-    newRawCanConnection();
-    return;
-  }
-
-  foreach (QTreeWidgetItem* item, itemList) {
-
-    // Not interested in top level items
-    if (NULL == item->parent()) {
-      continue;
-    }
-
-    treeWidgetItemConn* itemConn = (treeWidgetItemConn*)item;
-    json* pconn                  = itemConn->getJson();
-    if (!(pconn->contains("type") && (*pconn)["type"].is_number())) {
-      continue;
-    }
-
-    if ((*pconn)["type"].get<int>() != static_cast<int>(CVscpClient::connType::SOCKETCAN)) {
-      continue;
-    }
-
-    if (!pconn->contains("raw") || !(*pconn)["raw"].is_boolean() || !(*pconn)["raw"].get<bool>()) {
-      QMessageBox::StandardButton reply = QMessageBox::question(this,
-                                                                  tr("CAN raw explorer"),
-                                                                  tr("Copy this SocketCAN connection to the raw CAN section and open it there?"),
-                                                                  QMessageBox::Yes | QMessageBox::No);
-      if (reply == QMessageBox::Yes) {
+    if (pconn->contains("type") && (*pconn)["type"].is_number_integer() &&
+        (static_cast<int>(CVscpClient::connType::SOCKETCAN) == (*pconn)["type"].get<int>())) {
+      opened                            = true;
+      QMessageBox::StandardButton reply = QMessageBox::question(
+        this,
+        tr("CAN frame session"),
+        tr("Copy this SocketCAN connection to the raw CAN section and open it there?"),
+        QMessageBox::Yes | QMessageBox::No);
+      if (QMessageBox::Yes == reply) {
         json copied = *pconn;
         copied["raw"] = true;
+        rawcan::migrateLegacy(copied);
         copied["ui"]["highlight"] = "purple";
-        if (!saveNewConnection(copied, m_topitem_rawcan)) {
-          return;
+        copied.erase("uuid");
+        if (saveNewConnection(copied, m_topitem_rawcan)) {
+          openRawCanWindow(&copied);
         }
-        CFrmRawCanSession* w = new CFrmRawCanSession(this, &copied);
-        connect(w,
-                &CFrmRawCanSession::connectionThemeChanged,
-                this,
-                &MainWindow::updateConnectionTheme);
-        w->setAttribute(Qt::WA_DeleteOnClose, true);
-        w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
-        w->setWindowFlags(Qt::Window);
-        w->show();
-        w->raise();
-        w->activateWindow();
-        return;
       }
     }
-
-    CFrmRawCanSession* w = new CFrmRawCanSession(this, pconn);
-    connect(w,
-            &CFrmRawCanSession::connectionThemeChanged,
-            this,
-            &MainWindow::updateConnectionTheme);
-    w->setAttribute(Qt::WA_DeleteOnClose, true); // Make window close on exit
-    w->setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
-    w->setWindowFlags(Qt::Window);
-    w->show();
-    w->raise();
-    w->activateWindow();
-  }
 #endif
+  }
+
+  if (!opened) {
+    newRawCanConnection();
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// editRawCanConnection
+//
+
+void
+MainWindow::editRawCanConnection(treeWidgetItemConn* itemConn)
+{
+  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
+  json* pconn       = itemConn->getJson();
+
+  CDlgConnSettingsRawCan dlg(this);
+  dlg.setJson(pconn);
+  dlg.setInitialFocus();
+
+  if (QDialog::Accepted == dlg.exec()) {
+    json conn = dlg.getJson();
+    itemConn->setJson(conn);
+    pworks->m_mapConn[conn["uuid"].get<std::string>().c_str()] = conn;
+    pworks->writeSettings();
+    itemConn->setText(0, conn["name"].get<std::string>().c_str());
+    m_topitem_rawcan->sortChildren(0, Qt::AscendingOrder);
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -3318,8 +3386,7 @@ MainWindow::newVscpLinkProtocolTest()
       continue;
     }
     treeWidgetItemConn* itemConn = (treeWidgetItemConn*)item;
-    pconn = (isBleConnection(itemConn->getJson()) || isRs232Connection(itemConn->getJson())) ? nullptr
-                                                                                              : itemConn->getJson();
+    pconn = isNonVscpConnection(itemConn->getJson()) ? nullptr : itemConn->getJson();
     break;
   }
 
@@ -3935,7 +4002,7 @@ MainWindow::newNodeConfiguration()
       // Get the connection object
       json* pconn = itemConn->getJson();
 
-      if (isBleConnection(pconn) || isRs232Connection(pconn)) {
+      if (isNonVscpConnection(pconn)) {
         QMessageBox::information(this, tr(APPNAME), notVscpConnectionMessage(pconn));
         continue;
       }
@@ -3984,7 +4051,7 @@ MainWindow::newNodeScan()
       // Get the connection object
       json* pconn = itemConn->getJson();
 
-      if (isBleConnection(pconn) || isRs232Connection(pconn)) {
+      if (isNonVscpConnection(pconn)) {
         QMessageBox::information(this, tr(APPNAME), notVscpConnectionMessage(pconn));
         continue;
       }
@@ -4034,7 +4101,7 @@ MainWindow::newNodeBootload()
       // Get the connection object
       json* pconn = itemConn->getJson();
 
-      if (isBleConnection(pconn) || isRs232Connection(pconn)) {
+      if (isNonVscpConnection(pconn)) {
         QMessageBox::information(this, tr(APPNAME), notVscpConnectionMessage(pconn));
         continue;
       }
