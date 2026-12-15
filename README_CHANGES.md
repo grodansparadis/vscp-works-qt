@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.16 - 2026-12-15
+
 - TCP/IP connection, `Get interfaces`: the interface list got a broken extra entry ("type)/( obid=1 rows") from the server's row count line (fixed in vscp). After the list is fetched, the first interface (a node lists its own GUID first) is asked for its GUID standard register: a full Level II node answers, and then `Full Level II` is ticked and its interface selected
 - Session window: `Copy GUID to clipboard` in the receive list's pop-up menu; `Name GUIDs of several rows...` gives known-GUID names to the GUIDs of the selected or all rows, filtered by a GUID pattern (`**` any byte), from a mustache template with autonumbering (`{{n}}`, `{{n:3}}`, `{{guid}}`, `{{guid[i]}}`, `{{nickname}}`)
 - Realtime measurement windows are on the same level as the session window (they stayed above it) and close with it
