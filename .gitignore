@@ -26,3 +26,6 @@ deploy-qt-.cmake
 deploy-qt-linux.cmake
 deploy-qt-windows.cmake
 *.tar.gz
+
+# PDF manual made locally (docs tools/make-pdf.mjs)
+/docs/vscp-works-qt.pdf

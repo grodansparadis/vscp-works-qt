@@ -32,4 +32,9 @@ The full documentation is available [here](https://grodansparadis.github.io/vscp
 ## Install from binary file
 See the [release section]() for binary files for Linux and Windows.
 
+## Manual as PDF
 
+The whole manual is available as a PDF:
+[vscp-works-qt.pdf](https://github.com/grodansparadis/vscp-works-qt/releases/download/docs-latest/vscp-works-qt.pdf) (latest, made from the docs on master).
+Every release includes the PDF manual of its own version, made by the
+**PDF manual** workflow; see [docs/tools/README.md](docs/tools/README.md).
