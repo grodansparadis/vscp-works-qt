@@ -368,8 +368,21 @@ CFrmNodeConfig::CFrmNodeConfig(QWidget* parent, json* pconn)
     case CVscpClient::connType::TCPIP:
 
       if (m_bFullLevel2) {
-        // GUID
+        // GUID: the node is addressed with its full GUID. Start with the
+        // GUID of the interface selected for the connection (for a node
+        // reached directly, as a node's own link server, that is the node's
+        // GUID); "Set GUID" picks another one.
         m_guidConfig = new QLineEdit();
+        m_guidConfig->setMinimumWidth(
+          m_guidConfig->fontMetrics().horizontalAdvance("FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FFWW"));
+        {
+          std::string ifguid = interface.substr(0, interface.find(' ')); // "<GUID> type=..."
+          cguid guid;
+          guid.getFromString(ifguid);
+          if (!guid.isNULL()) {
+            m_guidConfig->setText(guid.toString().c_str());
+          }
+        }
         ui->mainToolBar->addWidget(new QLabel(" GUID: "));
         ui->mainToolBar->addWidget(m_guidConfig);
 
