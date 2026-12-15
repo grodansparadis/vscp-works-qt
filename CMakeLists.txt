@@ -162,7 +162,7 @@ FetchContent_Declare(
   # no longer waits 2 s per poll), the safe MDF load/save and full MDF
   # specification support, the register read/write fix and the ws1/ws2
   # websocket clients, the TCP/IP answers with a receive callback set (node
-  # configuration register reads) and MDF locations without a scheme (on top of the
+  # configuration register reads) and MDF locations without a scheme, the interface list rows (on top of the
   # receive filters for the CANAL, SocketCAN and MQTT clients, the Windows
   # pthread.h fix, the Level II driver client, binary mode authenticated
   # encryption and UDP/multicast require-encryption). Only a handful of VSCP
@@ -171,8 +171,8 @@ FetchContent_Declare(
   # submodules.
   # Get URL_HASH with:
   # curl -sL https://codeload.github.com/grodansparadis/vscp/tar.gz/<commit> | sha256sum
-  URL https://codeload.github.com/grodansparadis/vscp/tar.gz/09f7aba36cb98342913aa13d7145c16b2d165642
-  URL_HASH SHA256=2367054059cb4309ee2bcce2ccac3cf73dc05939619c81dc8f6d57d3ede58f63
+  URL https://codeload.github.com/grodansparadis/vscp/tar.gz/d1e6b5274a2a8118892eebbce1cb401b86d24ed1
+  URL_HASH SHA256=8e4aea37c91f0385aa4779e061d38f043bd58ecca09ac38f851d120781a28daf
   ${VSCP_FETCH_CONTENT_OPTIONS}
 )
 FetchContent_MakeAvailable(vscp)
@@ -340,6 +340,8 @@ qt_add_executable(${PROJECT_NAME}
   src/cdlgknownguid.ui
   src/cdlgknownguid.h
   src/cdlgknownguid.cpp
+  src/cdlgnameguids.h
+  src/cdlgnameguids.cpp
 
   src/cdlglevel1filter.ui
   src/cdlglevel1filter.h
@@ -395,6 +397,10 @@ qt_add_executable(${PROJECT_NAME}
   src/explorerstyle.cpp
   src/cfrmvscplinktest.h
   src/cfrmvscplinktest.cpp
+  src/cfrmregistertest.h
+  src/cfrmregistertest.cpp
+  src/cfrmmdftest.h
+  src/cfrmmdftest.cpp
 
   src/vscpworks.h
   src/vscpworks.cpp

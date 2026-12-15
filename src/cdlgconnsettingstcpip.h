@@ -239,6 +239,19 @@ public:
     /// Get interfaces button clicked
     void onGetInterfaces(void);
 
+private:
+  /*!
+    Tell if the remote host is a full Level II node: the node with the
+    given GUID (the first interface the server lists) answers a Level II
+    read of its GUID standard register with that GUID. Needs m_client
+    connected.
+    @param strguid GUID of the first interface.
+    @return true for a full Level II node.
+  */
+  bool detectFullLevel2(const std::string &strguid);
+
+  private slots:
+
     /// TLS settings button clicked
     void onTLSSettings(void);
 

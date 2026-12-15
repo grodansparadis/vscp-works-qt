@@ -45,6 +45,8 @@
 #include "cdlgtls.h"
 #include "keyvalidation.h"
 
+#include <register.h>
+
 #include <QDebug>
 #include <QDesktopServices>
 #include <QShortcut>
@@ -1056,6 +1058,7 @@ CDlgConnSettingsTcpip::onGetInterfaces(void)
 
   // Get interfaces
   std::deque<std::string> iflist;
+  std::string primaryGuid; // GUID of the first interface: the node's own
   if (VSCP_ERROR_SUCCESS == m_client.getinterfaces(iflist)) {
     for (int i = 0; i < iflist.size(); i++) {
 
@@ -1126,6 +1129,10 @@ CDlgConnSettingsTcpip::onGetInterfaces(void)
         tokens.pop_front();
       }
 
+      if (primaryGuid.empty()) {
+        primaryGuid = interface_guid.trimmed().toStdString();
+      }
+
       // ... skip the rest
 
       QString item = vscp_str_format("%s type=%s (%s) obid=%s",
@@ -1147,6 +1154,12 @@ CDlgConnSettingsTcpip::onGetInterfaces(void)
     return;
   }
 
+  // Is the remote host a full Level II node? A node lists its own GUID as
+  // the first interface (the only one if it has no other interfaces). Ask
+  // that GUID for its GUID standard register with a Level II register read:
+  // a full Level II node answers with that GUID.
+  bool bFullLevel2 = detectFullLevel2(primaryGuid);
+
   // Disconnect from remote host
   if (VSCP_ERROR_SUCCESS != m_client.disconnect()) {
     QApplication::restoreOverrideCursor();
@@ -1155,7 +1168,60 @@ CDlgConnSettingsTcpip::onGetInterfaces(void)
   }
 
   QApplication::restoreOverrideCursor();
-  QMessageBox::information(this, tr(APPNAME), tr("Interfaces fetched from remote server"));
+
+  if (bFullLevel2) {
+    setFullL2(true);
+    ui->comboInterface->setCurrentIndex(0);
+    QMessageBox::information(this,
+                             tr(APPNAME),
+                             tr("Interfaces fetched from remote server.\n\n"
+                                "The remote host is a full Level II node (%1): Full Level II is set and its "
+                                "interface selected.")
+                               .arg(primaryGuid.c_str()));
+  }
+  else {
+    QMessageBox::information(this,
+                             tr(APPNAME),
+                             tr("Interfaces fetched from remote server.\n\n"
+                                "The remote host did not answer as a full Level II node (a server for other "
+                                "nodes, or a Level I node): Full Level II is left as it is."));
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// detectFullLevel2
+//
+
+bool
+CDlgConnSettingsTcpip::detectFullLevel2(const std::string &strguid)
+{
+  cguid guid;
+  if (strguid.empty()) {
+    return false;
+  }
+  guid.getFromString(strguid);
+  if (guid.isNULL()) {
+    return false;
+  }
+
+  // Level II standard register for the GUID: 0xFFFFFFD0-0xFFFFFFDF
+  const uint32_t regGuid = 0xFFFFFFD0;
+  std::map<uint32_t, uint8_t> values;
+  int rv = vscp_readLevel2RegisterBlock(m_client, guid, regGuid, 16, values, nullptr, 2000);
+  if (VSCP_ERROR_SUCCESS != rv) {
+    spdlog::debug("Full Level II detect: no answer from {0} rv={1}", strguid, rv);
+    return false;
+  }
+
+  for (int i = 0; i < 16; i++) {
+    if ((values.end() == values.find(regGuid + i)) || (values[regGuid + i] != guid.getAt(i))) {
+      spdlog::debug("Full Level II detect: {0} answered with another GUID", strguid);
+      return false;
+    }
+  }
+
+  spdlog::debug("Full Level II detect: {0} is a full Level II node", strguid);
+  return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

@@ -229,6 +229,10 @@ class CFrmNodeConfig : public QMainWindow {
   Q_OBJECT
 
 public:
+  /// Path of the downloaded copy of the MDF at url (in the temp folder)
+  static std::string mdfCopyPath(const std::string& url);
+
+public:
   explicit CFrmNodeConfig(QWidget* parent = nullptr, json* pconnObj = nullptr);
   virtual ~CFrmNodeConfig();
 
@@ -494,6 +498,10 @@ public slots:
     Update all registers and use local MDF
   */
   void updateLocal(void);
+
+  /// Remove the downloaded MDF copy and forget the parsed one: the next
+  /// update downloads the MDF again
+  void clearCachedMdf(void);
 
   /*!
     Read selected registers

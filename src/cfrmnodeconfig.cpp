@@ -369,9 +369,11 @@ CFrmNodeConfig::CFrmNodeConfig(QWidget* parent, json* pconn)
 
       if (m_bFullLevel2) {
         // GUID: the node is addressed with its full GUID. Start with the
-        // GUID of the interface selected for the connection (for a node
-        // reached directly, as a node's own link server, that is the node's
-        // GUID); "Set GUID" picks another one.
+        // GUID of the interface selected for the connection. A node with no
+        // interfaces of its own lists only its own GUID, so that is the node.
+        // A node's interfaces share GUID bytes 0-11 with the node and use
+        // bytes 12-15 for the interface, so for one of them the node's GUID
+        // can't be derived: "Set GUID" picks another one.
         m_guidConfig = new QLineEdit();
         m_guidConfig->setMinimumWidth(
           m_guidConfig->fontMetrics().horizontalAdvance("FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FFWW"));
@@ -902,6 +904,7 @@ CFrmNodeConfig::CFrmNodeConfig(QWidget* parent, json* pconn)
   addOpAction(tr("Update"), SLOT(update()));
   addOpAction(tr("Full update"), SLOT(updateFull()));
   addOpAction(tr("Full update with local MDF"), SLOT(updateLocal()));
+  addOpAction(tr("Clear cached MDF"), SLOT(clearCachedMdf()));
   operationsMenu->addSeparator();
   addOpAction(tr("Read value(s) for selected row(s)"), SLOT(readSelectedRegisterValues()));
   addOpAction(tr("Write value(s) for selected row(s)"), SLOT(writeSelectedRegisterValues()));
@@ -1318,12 +1321,13 @@ void
 CFrmNodeConfig::selectGuid(void)
 {
   cguid guid(m_guidConfig->text().toStdString());
-  CDlgKnownGuid* dlg = new CDlgKnownGuid(this);
-  dlg->selectByGuid(guid.getAsString().c_str());
-  dlg->setModal(true);
-  dlg->exec();
-  dlg->getSelectedGuid(guid);
-  m_guidConfig->setText(guid.toString().c_str());
+  CDlgKnownGuid dlg(this);
+  dlg.setWindowModality(Qt::WindowModal);
+  dlg.selectByGuid(guid.getAsString().c_str());
+  if (QDialog::Accepted == dlg.exec()) {
+    dlg.getSelectedGuid(guid);
+    m_guidConfig->setText(guid.toString().c_str());
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1699,6 +1703,53 @@ CFrmNodeConfig::updateLocal(void)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// mdfCopyPath
+//
+
+std::string
+CFrmNodeConfig::mdfCopyPath(const std::string& url)
+{
+  // The URL with path separators made "_", in the temp folder
+  std::string name;
+  for (size_t i = 0; i < url.length(); i++) {
+    name += ((url[i] == '/') || (url[i] == '\\')) ? '_' : url[i];
+  }
+
+  return QStandardPaths::writableLocation(QStandardPaths::TempLocation).toStdString() + "/" + name;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// clearCachedMdf
+//
+
+void
+CFrmNodeConfig::clearCachedMdf(void)
+{
+  // The MDF the node points at (known once its standard registers are read)
+  std::string url = m_stdregs.getMDF();
+  QString removed;
+  if (!url.empty()) {
+    QString path = mdfCopyPath(url).c_str();
+    if (QFile::exists(path) && QFile::remove(path)) {
+      removed = path;
+    }
+  }
+
+  // Forget the parsed copy too: the next update reads the standard registers
+  // again and downloads the MDF from its location
+  m_mdf.clearStorage();
+  m_nUpdates = 0;
+  for (int i = 0; i < NUMBER_OF_TABS; i++) {
+    m_saveInfoArea[i].clear();
+  }
+
+  spdlog::debug("Cached MDF cleared ({0})", removed.isEmpty() ? std::string("no copy on disk") : removed.toStdString());
+  ui->statusBar->showMessage(removed.isEmpty()
+                               ? tr("Cached MDF cleared: the next update downloads it again")
+                               : tr("Cached MDF %1 removed: the next update downloads it again").arg(removed));
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // writeChanges
 //
 
@@ -1837,24 +1888,7 @@ CFrmNodeConfig::doUpdate(std::string mdfpath)
   std::string url = m_stdregs.getMDF();
   spdlog::trace("Standard register getMDF = {}", url);
 
-  // create a temporary file name for remote MDF
-  std::string tempMdfFileName;
-  for (int i = 0; i < url.length(); i++) {
-    if ((url[i] == '/') || (url[i] == '\\')) {
-      tempMdfFileName += "_";
-    }
-    else {
-      tempMdfFileName += url[i];
-    }
-  }
-
-  // mkstemp()
-  std::string tempPath =
-    QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-      .toStdString();
-  tempPath += "/";
-  tempPath += tempMdfFileName;
-
+  std::string tempPath = mdfCopyPath(url);
   spdlog::debug("Temporary path: {}", tempPath);
 
   ui->statusBar->showMessage(tr("Downloading MDF file..."));
@@ -3751,6 +3785,7 @@ CFrmNodeConfig::showRegisterContextMenu(const QPoint& pos)
   menu->addAction(QString(tr("Update")), this, SLOT(update()));
   menu->addAction(QString(tr("Full update")), this, SLOT(updateFull()));
   menu->addAction(QString(tr("Full update with local MDF")), this, SLOT(updateLocal()));
+  menu->addAction(QString(tr("Clear cached MDF")), this, SLOT(clearCachedMdf()));
   menu->addSeparator();
   menu->addAction(QString(tr("Read value(s) for selected row(s)")), this, SLOT(readSelectedRegisterValues()));
   menu->addAction(QString(tr("Write value(s) for selected row(s)")), this, SLOT(writeSelectedRegisterValues()));
@@ -5456,8 +5491,8 @@ CFrmNodeConfig::onMdfFileTreeWidgetItemDoubleClicked(QTreeWidgetItem* item, int 
 {
   vscpworks* pworks         = (vscpworks*)QCoreApplication::instance();
   CMdfFileWidgetItem* pitem = (CMdfFileWidgetItem*)item;
-  if (nullptr != item) {
-    spdlog::critical("Doubleclick: MDF file item is NULL {0}", pitem->text(0).toStdString());
+  if (nullptr == item) {
+    spdlog::critical("Doubleclick: MDF file item is NULL");
     ui->infoArea->setHtml(tr("Doubleclick: MDF file item is NULL"));
     return;
   }
@@ -5868,8 +5903,8 @@ CFrmNodeConfig::fillMdfFileHtmlInfo(QTreeWidgetItem* widgetItem, int column)
   std::string html;
 
   CMdfFileWidgetItem* pitem = (CMdfFileWidgetItem*)widgetItem;
-  if (nullptr != pitem) {
-    spdlog::critical("MDF file item is NULL {0}", pitem->text(0).toStdString());
+  if (nullptr == pitem) {
+    spdlog::critical("MDF file item is NULL");
     ui->infoArea->setHtml(tr("MDF file item is NULL"));
     return;
   }

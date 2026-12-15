@@ -41,6 +41,8 @@ The main window holds the connection tree, where all defined connections are lis
 | Item | Description |
 | ---- | ----------- |
 | VSCP Link protocol test tool... | Open the [VSCP Link protocol test tool](linktest_window.md) used to verify tcp/ip link protocol servers. |
+| Register read test tool... | Open the [register read test tool](registertest_window.md): read the standard registers, the MDF and the device registers of a node step by step. |
+| MDF validation test tool... | Open the [MDF validation test tool](mdftest_window.md): check an MDF file or URL step by step. |
 
 ## Help menu
 

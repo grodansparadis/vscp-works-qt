@@ -62,6 +62,8 @@
   * [Solving problems and troubleshooting](solving_problems.md)
   * [logging](logging.md)
   * [VSCP Link protocol test tool](linktest_window.md)
+  * [Register read test tool](registertest_window.md)
+  * [MDF validation test tool](mdftest_window.md)
 
 * **Appendix**
   * [Shortcut keys](shortcuts.md)

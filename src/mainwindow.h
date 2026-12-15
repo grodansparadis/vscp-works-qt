@@ -145,6 +145,12 @@ private slots:
     void newNodeScan();
     void newNodeBootload();
     void newVscpLinkProtocolTest();
+
+  /// Open the register read test tool
+  void newRegisterTest();
+
+  /// Open the MDF validation test tool
+  void newMdfTest();
     void mdfEdit();
     /// Handle app. settings.
     void showMainsettings(void);

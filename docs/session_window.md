@@ -36,11 +36,13 @@ The maximum number of rows kept in the list is set with `Max number of events` i
 | Clear receive list | Remove all rows. |
 | Copy RX event to clipboard | Copy the selected event to the clipboard. You are asked for the format: `STRING`, `JSON`, `XML` or `HTML`. |
 | Copy RX event to TX | Add the selected event as a new row in the transmit list, ready to be sent again or modified. |
+| Copy GUID to clipboard | Copy the GUID of the selected row(s) to the clipboard, one GUID a line (each GUID once). |
 | Write events to file... | Save the receive list to an XML file. |
 | Write marked events to file... | Save only rows marked with `Toggle row mark` to an XML file. |
 | Load events from file... | Load events from an XML file into the receive list. |
-| Set/edit GUID (sensor) | Open the [known GUID](settings.md?id=guid) dialog for the GUID of the selected event. If the GUID is unknown, a dialog for adding it is opened directly. |
-| Open realtime measurement window... | Follow the measurement in the selected row in a [realtime measurement window](measurement_window.md). Only available for measurement events. |
+| Set/edit GUID (sensor) | Open the [known GUID](settings.md?id=guid) dialog for the GUID of the selected event. If the GUID is unknown, a dialog for adding it is opened directly. The dialog is modal: finish it before you go on in the session window. |
+| Name GUIDs of several rows... | Give [known GUID](settings.md?id=guid) names to the GUIDs of many rows at once. See [Naming GUIDs of several rows](#naming-guids-of-several-rows). |
+| Open realtime measurement window... | Follow the measurement in the selected row in a [realtime measurement window](measurement_window.md). Only available for measurement events. The window is on the same level as the session window (it doesn't stay above it) and closes with the session window. |
 | Add/Edit comment... | Add a comment to the selected row(s). Rows with a comment are marked with an icon and the comment is shown in the info area. |
 | Remove comment | Remove the comment from the selected row(s). |
 | Toggle row mark | Mark/unmark the selected row(s) with a special background color. |
@@ -48,6 +50,20 @@ The maximum number of rows kept in the list is set with `Max number of events` i
 | Toggle VSCP type mark | Mark/unmark the type of the selected row(s) with an icon. |
 
 Marks and comments are a convenient way to make notes while you debug a system. They are kept when the session is exported (see below).
+
+### Naming GUIDs of several rows
+
+`Name GUIDs of several rows...` gives a [known GUID](settings.md?id=guid) name to every GUID in a set of rows, each GUID once, in row order:
+
+| Field | Description |
+| ----- | ----------- |
+| Rows | The selected rows, or all rows of the receive list. |
+| GUID pattern | Which GUIDs among the rows: `**` matches any byte, a `*` at the end matches the rest, `*` alone matches all. It starts with the GUID of the first selected row with its last two bytes open, for example `FF:FF:FF:FF:FF:FF:FF:FE:7C:DF:A1:BD:49:AC:**:**`. |
+| Name template | The name, with mustache tags: `{{n}}` a number counting up, `{{n:3}}` the number with at least three digits (`001`), `{{guid}}` the GUID, `{{guid[i]}}` GUID byte i (0-15) in hex, `{{nickname}}` GUID byte 15 in decimal. Example: `Meter {{n}} ({{nickname}})`. |
+| First number | Where `{{n}}` starts. |
+| Replace names GUIDs already have | Off: GUIDs that already have a name keep it (and use no number). On: they get a new name. |
+
+The preview shows every GUID that matches, its name now and its new name. `OK` saves the names.
 
 ## Info area
 

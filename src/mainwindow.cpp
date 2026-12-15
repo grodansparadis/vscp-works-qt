@@ -86,6 +86,8 @@ static_assert(VSCPWORKS_CONNTYPE_RAWCAN == VSCPWORKS_NEWCONN_RAWCAN,
 #include "cfrmsession.h"
 #include "cfrmmqttexplorer.h"
 #include "cfrmvscplinktest.h"
+#include "cfrmregistertest.h"
+#include "cfrmmdftest.h"
 #include "filedownloader.h"
 #include "version.h"
 #include "vscp-client-base.h"
@@ -2651,6 +2653,19 @@ MainWindow::createActions()
   vscpLinkProtocolTestAct->setStatusTip(
     tr("Open the VSCP Link protocol step-by-step verifier"));
 
+  QAction* registerTestAct =
+    testsMenu->addAction(tr("&Register read test tool..."),
+                         this,
+                         &MainWindow::newRegisterTest);
+  registerTestAct->setStatusTip(
+    tr("Read the standard registers, the MDF and the device registers of a node step by step"));
+
+  QAction* mdfTestAct =
+    testsMenu->addAction(tr("&MDF validation test tool..."),
+                         this,
+                         &MainWindow::newMdfTest);
+  mdfTestAct->setStatusTip(tr("Validate a module description file (MDF) step by step"));
+
   // ----------------------------------------------------------------
 
   // QMenu* configMenu = menuBar()->addMenu(tr("&Configuration"));
@@ -3397,6 +3412,47 @@ MainWindow::newVscpLinkProtocolTest()
   w->show();
   w->raise();
   // https://wiki.qt.io/Technical_FAQ#QWidget_::activateWindow.28.29_-_behavior_under_windows
+  w->activateWindow();
+}
+
+/////////////////////////////////////////////////////////////////////////////////
+// newRegisterTest
+//
+
+void
+MainWindow::newRegisterTest()
+{
+  json* pconn = nullptr;
+  const QList<QTreeWidgetItem*> itemList = m_connTreeTable->selectedItems();
+  for (QTreeWidgetItem* item : itemList) {
+    if (nullptr == item->parent()) {
+      continue;
+    }
+    treeWidgetItemConn* itemConn = (treeWidgetItemConn*)item;
+    pconn = isNonVscpConnection(itemConn->getJson()) ? nullptr : itemConn->getJson();
+    break;
+  }
+
+  CFrmRegisterTest* w = new CFrmRegisterTest(this, pconn);
+  w->setAttribute(Qt::WA_DeleteOnClose, true);
+  w->setWindowFlags(Qt::Window);
+  w->show();
+  w->raise();
+  w->activateWindow();
+}
+
+/////////////////////////////////////////////////////////////////////////////////
+// newMdfTest
+//
+
+void
+MainWindow::newMdfTest()
+{
+  CFrmMdfTest* w = new CFrmMdfTest(this);
+  w->setAttribute(Qt::WA_DeleteOnClose, true);
+  w->setWindowFlags(Qt::Window);
+  w->show();
+  w->raise();
   w->activateWindow();
 }
 

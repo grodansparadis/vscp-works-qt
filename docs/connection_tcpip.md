@@ -83,6 +83,10 @@ value below the idle timeout of routers and firewalls on the way, for example
 ### Get Interfaces
 ![](./images/add_connection_tcpip_interfaces.png)
 
+`Get interfaces` asks the remote host for its interfaces (`interface list`) and fills the `Interface` list. A node lists its own GUID first: if it has no other interfaces, that is the only one. Other interfaces of a node usually have the node's GUID with bytes 12-15 used for the interface.
+
+After that the first interface is asked, with a Level II register read, for its GUID standard register. A full Level II node answers with that GUID: then `Full Level II (using full GUID)` is ticked and the interface selected, so the [configuration window](config_window.md) addresses the node by its GUID. A host that doesn't answer (a VSCP daemon or gateway for other nodes, or a Level I node) leaves `Full Level II` as it was.
+
 ## Remove a connection
 
 Right-click the connection in the tree view and select `Remove this connection`. The connection is removed.

@@ -7,7 +7,15 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
-- Node configuration over TCP/IP could read no registers ("Failed to init standard registers rv=32"): the TCP/IP client gave the answers only to the window's receive callback. Fixed in vscp (pin moved to 09f7aba), which also fetches an MDF location without a scheme (as nodes store it) over http instead of refusing it
+- TCP/IP connection, `Get interfaces`: the interface list got a broken extra entry ("type)/( obid=1 rows") from the server's row count line (fixed in vscp). After the list is fetched, the first interface (a node lists its own GUID first) is asked for its GUID standard register: a full Level II node answers, and then `Full Level II` is ticked and its interface selected
+- Session window: `Copy GUID to clipboard` in the receive list's pop-up menu; `Name GUIDs of several rows...` gives known-GUID names to the GUIDs of the selected or all rows, filtered by a GUID pattern (`**` any byte), from a mustache template with autonumbering (`{{n}}`, `{{n:3}}`, `{{guid}}`, `{{guid[i]}}`, `{{nickname}}`)
+- Realtime measurement windows are on the same level as the session window (they stayed above it) and close with it
+- The known-GUID dialog opened from the session window (`Set/edit GUID (sensor)`) and from the configuration window (`Set GUID`), and the add/edit dialogs it opens, are modal to their window; `Set GUID` keeps the GUID when the dialog is cancelled
+- Configuration window: `Clear cached MDF` (Operations menu and the register pop-up menu) removes the downloaded MDF copy and the parsed one, so the next update downloads it again
+- Tests menu: `Register read test tool` reads the standard registers, the MDF the node points at and the device registers it describes, step by step (Full Level II or Level I addressing, optional write and read-back test); `MDF validation test tool` checks an MDF file or URL step by step: syntax, the parser's own warnings, module information, registers (overlaps, register space, defaults), remote variables, decision matrix, events, file entries and, optionally, that the file links answer
+- Configuration window: clicking a file in the MDF tab (manual, firmware, ...) always gave "MDF file item is NULL" (inverted checks)
+- MDF firmware entries gave parser warnings for target code, version and size although they were there (fixed in vscp)
+- Node configuration over TCP/IP could read no registers ("Failed to init standard registers rv=32"): the TCP/IP client gave the answers only to the window's receive callback. Fixed in vscp (pin moved to d1e6b52), which also fetches an MDF location without a scheme (as nodes store it) over http instead of refusing it
 - Node configuration, Full Level II over TCP/IP: the GUID field starts with the GUID of the connection's selected interface (it was empty, so the node was not addressed) and is wide enough for a whole GUID
 
 ## v26.12.8 - 2026-12-13

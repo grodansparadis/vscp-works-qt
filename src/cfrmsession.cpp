@@ -54,6 +54,7 @@
 #include <vscp-client-mqtt.h>
 #include <vscp-client-multicast.h>
 
+#include "cdlgnameguids.h"
 #include "cdlgknownguid.h"
 #include "cdlgselectmqtttopics.h"
 #include "cdlgsessionfilter.h"
@@ -310,6 +311,16 @@ CFrmSession::CFrmSession(QWidget* parent, json* pconn)
 
 CFrmSession::~CFrmSession()
 {
+  // Measurement windows belong to the session's parent: close them with
+  // the session (they delete themselves when closed)
+  std::vector<CFrmMeasurementView*> views = m_realtimeMeasurementViews;
+  m_realtimeMeasurementViews.clear();
+  for (auto* pview : views) {
+    if (nullptr != pview) {
+      pview->close();
+    }
+  }
+
   // Autosave TX data
   saveTxOnExit();
 
@@ -2854,6 +2865,10 @@ CFrmSession::showRxContextMenu(const QPoint& pos)
                   this,
                   SLOT(copyRxToTx()));
 
+  menu->addAction(QString(tr("Copy GUID to clipboard")),
+                  this,
+                  SLOT(copyRxGuidToClipboard()));
+
   menu->addSeparator();
 
   menu->addAction(QString(tr("Write events to file...")),
@@ -2869,6 +2884,9 @@ CFrmSession::showRxContextMenu(const QPoint& pos)
   menu->addAction(QString(tr("Set/edit GUID (sensor)")),
                   this,
                   SLOT(setGuid()));
+  menu->addAction(QString(tr("Name GUIDs of several rows...")),
+                  this,
+                  SLOT(nameGuids()));
   menu->addSeparator();
   menu->addAction(QString(tr("Open realtime measurement window...")),
                   this,
@@ -2960,8 +2978,10 @@ CFrmSession::openRealtimeMeasurementWindow(void)
       .arg(unitDisplay)
       .arg(strGuid.c_str());
 
+  // Same level as the session window: a window of the session's parent, not
+  // of the session (a window of the session always stays above it)
   CFrmMeasurementView* pview =
-    new CFrmMeasurementView(source, sourceDescription, this);
+    new CFrmMeasurementView(source, sourceDescription, parentWidget());
   m_realtimeMeasurementViews.push_back(pview);
 
   connect(pview, &QObject::destroyed, this, [this, pview]() {
@@ -3014,28 +3034,98 @@ CFrmSession::setGuid(void)
 {
   std::string guid;
   std::string name;
-  CDlgKnownGuid* dlg = new CDlgKnownGuid();
-
   vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
 
   QModelIndexList selection = m_rxTable->selectionModel()->selectedRows();
   QList<QModelIndex>::iterator it;
   for (it = selection.begin(); it != selection.end(); it++) {
-    // m_rxTable->item(it->row(), 0)->setIcon(icon);
-    // m_mapEventComment[it->row()] = text;
+    // Modal to the session window, one for each row
+    CDlgKnownGuid dlg(this);
+    dlg.setWindowModality(Qt::WindowModal);
     pworks->m_mutexGuidMap.lock();
     vscp_writeGuidArrayToString(guid, m_rxEvents[it->row()]->GUID);
     pworks->m_mutexGuidMap.unlock();
-    if (!dlg->selectByGuid(guid.c_str())) {
-      dlg->setAddGuid(guid.c_str());
-      dlg->btnAdd();
+    if (!dlg.selectByGuid(guid.c_str())) {
+      dlg.setAddGuid(guid.c_str());
+      dlg.btnAdd();
     }
     // Show dialog
-    dlg->exec();
+    dlg.exec();
   }
 
   // Update row in case info changed
   updateAllRows();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// nameGuids
+//
+
+void
+CFrmSession::nameGuids(void)
+{
+  std::vector<CDlgNameGuids::guid_t> selectedGuids;
+  std::vector<CDlgNameGuids::guid_t> allGuids;
+
+  m_mutexRxList.lock();
+  for (vscp_event_t* pev : m_rxEvents) {
+    CDlgNameGuids::guid_t guid;
+    memcpy(guid.data(), pev->GUID, 16);
+    allGuids.push_back(guid);
+  }
+  QModelIndexList selection = m_rxTable->selectionModel()->selectedRows();
+  std::sort(selection.begin(), selection.end());
+  for (const QModelIndex& index : selection) {
+    if ((index.row() >= 0) && (index.row() < static_cast<int>(m_rxEvents.size()))) {
+      CDlgNameGuids::guid_t guid;
+      memcpy(guid.data(), m_rxEvents[index.row()]->GUID, 16);
+      selectedGuids.push_back(guid);
+    }
+  }
+  m_mutexRxList.unlock();
+
+  if (allGuids.empty()) {
+    QMessageBox::information(this, tr(APPNAME), tr("There are no rows in the receive list."), QMessageBox::Ok);
+    return;
+  }
+
+  CDlgNameGuids dlg(selectedGuids, allGuids, this);
+  dlg.setWindowModality(Qt::WindowModal);
+  if (QDialog::Accepted == dlg.exec()) {
+    updateAllRows();
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// copyRxGuidToClipboard
+//
+
+void
+CFrmSession::copyRxGuidToClipboard(void)
+{
+  QModelIndexList selection = m_rxTable->selectionModel()->selectedRows();
+  if (!selection.size()) {
+    QMessageBox::information(this, tr(APPNAME), tr("There is no RX row selected."), QMessageBox::Ok);
+    return;
+  }
+  std::sort(selection.begin(), selection.end());
+
+  // One GUID per line, each once
+  QStringList guids;
+  m_mutexRxList.lock();
+  for (const QModelIndex& index : selection) {
+    if ((index.row() < 0) || (index.row() >= static_cast<int>(m_rxEvents.size()))) {
+      continue;
+    }
+    std::string strguid;
+    vscp_writeGuidArrayToString(strguid, m_rxEvents[index.row()]->GUID);
+    if (!guids.contains(strguid.c_str())) {
+      guids << strguid.c_str();
+    }
+  }
+  m_mutexRxList.unlock();
+
+  QApplication::clipboard()->setText(guids.join('\n'));
 }
 
 ///////////////////////////////////////////////////////////////////////////////

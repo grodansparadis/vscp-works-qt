@@ -456,7 +456,7 @@ CDlgKnownGuid::btnAdd(void)
   int rv;
   // sqlite3_stmt* ppStmt;
 
-  CDlgEditGuid dlg;
+  CDlgEditGuid dlg(this);
   dlg.setWindowTitle(tr("Add new known GUID"));
 
   vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
@@ -549,7 +549,7 @@ CDlgKnownGuid::btnEdit(void)
 {
   int rv;
   sqlite3_stmt* ppStmt;
-  CDlgEditGuid dlg;
+  CDlgEditGuid dlg(this);
   dlg.setWindowTitle(tr("Edit known GUID"));
   dlg.setEditMode();
 
@@ -639,7 +639,7 @@ CDlgKnownGuid::btnClone(void)
 {
   int rv;
   sqlite3_stmt* ppStmt;
-  CDlgEditGuid dlg;
+  CDlgEditGuid dlg(this);
   dlg.setWindowTitle(tr("Clone GUID"));
 
   vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
@@ -819,7 +819,7 @@ CDlgKnownGuid::btnSensorIndex(void)
   item            = ui->listGuid->item(row, 1);
   QString strname = item->text();
 
-  CDlgSensorIndex dlg(nullptr, pworks->getIdxForGuidRecord(strguid));
+  CDlgSensorIndex dlg(this, pworks->getIdxForGuidRecord(strguid));
 
   dlg.setGuid(strguid);
   dlg.setGuidName(strname);

@@ -396,6 +396,12 @@ public slots:
   /// Define a GUID for selected row
   void setGuid(void);
 
+  /// Give known-GUID names to the GUIDs of several rows (template, pattern)
+  void nameGuids(void);
+
+  /// Copy the GUIDs of the selected RX rows to the clipboard
+  void copyRxGuidToClipboard(void);
+
   /// Add a note for selected row(s)
   void addEventNote(void);
 

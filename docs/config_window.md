@@ -52,6 +52,7 @@ Right-click in the register tree for these actions:
 | Item | Description |
 | ---- | ----------- |
 | Update / Full update / Full update with local MDF | Same as the toolbar buttons. |
+| Clear cached MDF | Remove the downloaded copy of the node's MDF and forget the parsed one: the next `Update` reads the standard registers again and downloads the MDF from the node's location. Use it after the MDF has been changed on the server. Also in the `Operations` menu. |
 | Read value(s) for selected row(s) | Read the selected registers from the node again. |
 | Write value(s) for selected row(s) | Write the selected registers to the node. |
 | Write default value(s) for selected row(s) | Write the MDF default values to the selected registers. |
