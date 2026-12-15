@@ -83,6 +83,9 @@
 #include <algorithm>
 #include <set>
 
+static QString
+connTypeName(int type);
+
 ///////////////////////////////////////////////////////////////////////////////
 // CTor
 //
@@ -372,7 +375,13 @@ CFrmRegisterTest::loadAvailableConnections(const QString& preferredUuid)
   int selected = m_connections.isEmpty() ? -1 : 0;
   for (int i = 0; i < m_connections.size(); ++i) {
     const json& conn = m_connections.at(i);
-    m_connectionCombo->addItem(conn.value("name", std::string("<unnamed>")).c_str());
+    // Name, type and host: several connections may have the same name
+    QString text = conn.value("name", std::string("<unnamed>")).c_str();
+    QString host = conn.value("host", std::string()).c_str();
+    text += QString("  (%1%2)")
+              .arg(connTypeName(conn.value("type", 0)))
+              .arg(host.isEmpty() ? QString() : QString(", %1").arg(host));
+    m_connectionCombo->addItem(text);
     if (!preferredUuid.isEmpty() && (preferredUuid == conn.value("uuid", std::string()).c_str())) {
       selected = i;
     }
@@ -429,8 +438,8 @@ CFrmRegisterTest::applySelectedConnection(int index)
   }
 
   QString endpoint = m_connObject.value("host", std::string()).c_str();
-  m_connInfoLabel->setText(tr("Type %1%2%3")
-                             .arg(static_cast<int>(m_connType))
+  m_connInfoLabel->setText(tr("%1%2%3")
+                             .arg(connTypeName(static_cast<int>(m_connType)))
                              .arg(endpoint.isEmpty() ? QString() : tr(", %1").arg(endpoint))
                              .arg(bFullL2 ? tr(", full Level II") : QString()));
 }
@@ -504,11 +513,52 @@ CFrmRegisterTest::getNodeGuids(cguid& guidNode, cguid& guidInterface, QString& d
 bool
 CFrmRegisterTest::requireConnected(QString& details)
 {
-  if ((nullptr == m_vscpClient) || !m_vscpClient->isConnected()) {
-    details = tr("Not connected: run the connect step first.");
+  if ((nullptr != m_vscpClient) && m_vscpClient->isConnected()) {
+    return true;
+  }
+
+  // A step run on its own connects first, as steps 1 and 2 do
+  QString connectDetails;
+  if (!stepConnect(connectDetails)) {
+    details = tr("Not connected, and connecting failed: %1").arg(connectDetails);
     return false;
   }
+  appendLog(tr("Connected first (steps 1 and 2 were not run)."));
   return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// connTypeName
+//
+// A short name for a connection type, so connections with the same name
+// can be told apart in the connection list
+//
+
+static QString
+connTypeName(int type)
+{
+  switch (static_cast<CVscpClient::connType>(type)) {
+    case CVscpClient::connType::TCPIP:
+      return QObject::tr("TCP/IP");
+    case CVscpClient::connType::CANAL:
+      return QObject::tr("CANAL");
+    case CVscpClient::connType::SOCKETCAN:
+      return QObject::tr("SocketCAN");
+    case CVscpClient::connType::WS1:
+      return QObject::tr("WS1");
+    case CVscpClient::connType::WS2:
+      return QObject::tr("WS2");
+    case CVscpClient::connType::MQTT:
+      return QObject::tr("MQTT");
+    case CVscpClient::connType::UDP:
+      return QObject::tr("UDP");
+    case CVscpClient::connType::MULTICAST:
+      return QObject::tr("Multicast");
+    case CVscpClient::connType::LEVEL2:
+      return QObject::tr("Level II driver");
+    default:
+      return QObject::tr("type %1").arg(type);
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
