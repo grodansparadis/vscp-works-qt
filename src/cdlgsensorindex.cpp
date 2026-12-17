@@ -728,7 +728,7 @@ CDlgSensorIndex::btnDelete(void)
   pworks->m_mutexSensorIndexMap.lock();
 
   if (SQLITE_OK != (rv = sqlite3_exec(pworks->m_db_vscp_works, strQuery.toStdString().c_str(), NULL, NULL, NULL))) {
-    spdlog::error("Unable to delete sensor. rv={0} {1}", sqlite3_errmsg(pworks->m_db_vscp_works));
+    spdlog::error("Unable to delete sensor. rv={0} {1}", rv, sqlite3_errmsg(pworks->m_db_vscp_works));
     QMessageBox::information(this,
                              tr(APPNAME),
                              tr("Unable to delete sensor.\n\n Error =") + sqlite3_errmsg(pworks->m_db_vscp_works),

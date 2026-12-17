@@ -1907,7 +1907,7 @@ CFrmNodeConfig::doUpdate(std::string mdfpath)
   pbar->setValue(75);
   QApplication::processEvents();
 
-  spdlog::trace("MDF Downloader", tempPath);
+  spdlog::trace("MDF downloaded to {}", tempPath);
 
   // * * * Parse  MDF * * *
 
