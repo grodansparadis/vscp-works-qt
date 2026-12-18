@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.19 - 2026-12-18
+
 - Debian package for Debian 13 trixie (amd64 and arm64), built in CI (workflow "Debian packages") against trixie's Qt 6.8 with `-DVSCPWORKS_PACKAGE_DEB=ON`; named `vscp-works-qt_<version>_<arch>_trixie.deb` for the VSCP apt repository (https://apt.vscp.org). Older releases (bookworm, Ubuntu 22.04/24.04) have no Qt 6.8 and keep using the AppImage
 - Linux install: everything installed after the desktop entry (event database, icons, man page) was left out when installing with `DESTDIR` (the AppImage and packages): the icon cache step ended the install script with `return()`
 
