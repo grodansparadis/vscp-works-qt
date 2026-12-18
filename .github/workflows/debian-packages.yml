@@ -1,0 +1,80 @@
+# Debian packages (.deb) of VSCP Works for Debian 13 trixie (and Raspberry
+# Pi OS 13), built in a trixie container against the distribution's Qt
+# (VSCP Works needs Qt 6.8.1 or later; trixie has 6.8.2). Older releases
+# (bookworm, Ubuntu 22.04/24.04) have Qt 6.4 or older and use the AppImage.
+#
+# The files are named vscp-works-qt_<version>_<arch>_trixie.deb, so the VSCP
+# apt repository (https://apt.vscp.org) puts them in its trixie distribution.
+
+name: Debian packages
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  deb:
+    name: Debian trixie ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake dpkg-dev file git pandoc pkg-config python3 \
+            qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-charts-dev \
+            qt6-serialbus-dev qt6-serialport-dev qt6-connectivity-dev \
+            qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libgl-dev \
+            libmosquitto-dev libexpat1-dev libssl-dev libcurl4-openssl-dev \
+            libsqlite3-dev libsecret-1-dev
+
+      - uses: actions/checkout@v7
+
+      - name: Read version
+        id: version
+        run: bash .github/scripts/read-version.sh
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr -DVSCPWORKS_PACKAGE_DEB=ON
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Package
+        working-directory: build
+        run: |
+          cpack -G DEB
+          deb=$(ls vscp-works-qt_*.deb)
+          name="vscp-works-qt_${{ steps.version.outputs.version }}_${{ matrix.arch }}_trixie.deb"
+          mv "$deb" "../$name"
+          cd .. && sha256sum "$name" > "SHA256SUMS-vscp-works-qt-${{ steps.version.outputs.version }}-${{ matrix.arch }}-trixie"
+          dpkg-deb -I "$name"
+
+      - name: Install and start it
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get install -y ./vscp-works-qt_*_trixie.deb
+          missing=$(ldd /usr/bin/vscp-works-qt | grep 'not found' || true)
+          if [ -n "$missing" ]; then echo "$missing"; exit 1; fi
+          QT_QPA_PLATFORM=offscreen timeout 10 vscp-works-qt --version || test $? = 124
+          apt-get remove -y vscp-works-qt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vscp-works-qt-${{ steps.version.outputs.version }}-debian-trixie-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            vscp-works-qt_*_trixie.deb
+            SHA256SUMS-vscp-works-qt-*-trixie

@@ -1099,6 +1099,33 @@ else()
   set(CPACK_GENERATOR "TGZ" CACHE STRING "CPack generator(s)" FORCE)
 endif()
 
+# Debian package (-DVSCPWORKS_PACKAGE_DEB=ON): installs to /usr and uses the
+# distribution's Qt (needs Qt ${REQUIRED_QT_VERSION} or later, e.g. Debian 13
+# trixie). The dependencies are found with dpkg-shlibdeps (package dpkg-dev).
+option(VSCPWORKS_PACKAGE_DEB "Also make a Debian package (Linux, uses the distribution's Qt)" OFF)
+if(VSCPWORKS_PACKAGE_DEB AND UNIX AND NOT APPLE)
+  set(CPACK_GENERATOR "${CPACK_GENERATOR};DEB")
+  set(CPACK_PACKAGING_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
+  set(CPACK_DEBIAN_PACKAGE_NAME "vscp-works-qt")
+  set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+  set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Ake Hedman, the VSCP project <akhe@vscp.org>")
+  set(CPACK_DEBIAN_PACKAGE_SECTION "net")
+  set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/grodansparadis/vscp-works-qt")
+  set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "VSCP Works, the VSCP toolbox")
+  set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "VSCP Works, the VSCP toolbox
+ Discover, configure and talk to VSCP devices over CANAL, TCP/IP, MQTT,
+ SocketCAN, websockets, UDP, multicast, Bluetooth and serial connections:
+ session windows, node scan, register and MDF based configuration,
+ bootloading and more.")
+  set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+  # Loaded at run time, so dpkg-shlibdeps can't see them: the X11/Wayland
+  # platform plugins and the SQLite driver used by the help system
+  set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins, libqt6sql6-sqlite")
+  # QtKeychain loads libsecret at run time for GNOME Keyring and other
+  # Secret Service keyrings
+  set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-wayland, libsecret-1-0")
+endif()
+
 include(CPack)
 
 if(UNIX AND NOT APPLE)
@@ -1187,10 +1214,10 @@ if(UNIX AND NOT APPLE)
 
   # Refresh the icon and desktop caches when installing directly. Packages
   # (DESTDIR set) leave this to the package manager.
+  # (No return() here: in the generated install script it would end the
+  # whole script and skip everything installed after this, e.g. in packages.)
   install(CODE "
-    if(NOT \"\$ENV{DESTDIR}\" STREQUAL \"\")
-      return()
-    endif()
+    if(\"\$ENV{DESTDIR}\" STREQUAL \"\")
     set(_datadir \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}\")
     find_program(_gtk_update_icon_cache gtk-update-icon-cache)
     # Refresh an existing cache, which would otherwise hide the new icons.
@@ -1205,6 +1232,7 @@ if(UNIX AND NOT APPLE)
     if(_update_desktop_database)
       execute_process(COMMAND \${_update_desktop_database} \"\${_datadir}/applications\"
                       OUTPUT_QUIET ERROR_QUIET)
+    endif()
     endif()
   ")
 endif()
