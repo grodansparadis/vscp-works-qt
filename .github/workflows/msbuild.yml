@@ -32,7 +32,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qtcharts qtconnectivity qtserialbus qtserialport qtwebsockets
+          modules: qtcharts qtconnectivity qtserialbus qtserialport qtwebsockets qthttpserver
           cache: true
           use-official: true
 

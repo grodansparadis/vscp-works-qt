@@ -58,6 +58,9 @@
 * **Module Description Files (MDF)**
   * [General](mdf.md) 
 
+* **User interfaces**
+  * [UI designer](uidesigner.md)
+
 * **Logging, diagnostic and debugging**
   * [Solving problems and troubleshooting](solving_problems.md)
   * [logging](logging.md)

@@ -1,0 +1,109 @@
+/* The design canvas: the page as it will look, with selection and grid guides */
+
+.vd-design .vui-w {
+  cursor: grab;
+}
+
+/* Widgets are not used in the designer: a shield takes the clicks */
+.vd-design .vui-w::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}
+
+.vd-design .vui-w:hover {
+  outline: 1px dashed color-mix(in srgb, #1e88e5 70%, transparent);
+  outline-offset: 1px;
+}
+
+.vd-design .vui-w.vd-sel {
+  outline: 2px solid #1e88e5;
+  outline-offset: 1px;
+  z-index: 30;
+}
+
+.vd-design .vui-hidden-design {
+  opacity: 0.35;
+}
+
+.vd-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  background: #1e88e5;
+  border-radius: 4px 0 4px 0;
+  cursor: nwse-resize;
+  z-index: 60;
+  touch-action: none;
+}
+
+.vd-handle::before {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+}
+
+.vd-ghost {
+  background: color-mix(in srgb, #1e88e5 22%, transparent);
+  border: 2px dashed #1e88e5;
+  border-radius: var(--vui-radius);
+  pointer-events: none;
+  z-index: 40;
+}
+
+.vd-ghost-bad {
+  background: color-mix(in srgb, #e53935 18%, transparent);
+  border-color: #e53935;
+}
+
+.vd-guides {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  display: grid;
+  gap: var(--vui-gap);
+  pointer-events: none;
+  z-index: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent var(--vui-row),
+    color-mix(in srgb, #1e88e5 5%, transparent) var(--vui-row),
+    color-mix(in srgb, #1e88e5 5%, transparent) calc(var(--vui-row) + var(--vui-gap))
+  );
+}
+
+.vd-guides > div {
+  background: color-mix(in srgb, #1e88e5 6%, transparent);
+  border-left: 1px dashed color-mix(in srgb, #1e88e5 22%, transparent);
+  border-right: 1px dashed color-mix(in srgb, #1e88e5 22%, transparent);
+}
+
+.vd-design .vui-slot-top:empty,
+.vd-design .vui-slot-bottom:empty {
+  display: none;
+}
+
+.vd-empty {
+  grid-column: 1 / -1;
+  grid-row: 2 / span 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--vui-muted);
+  font-size: 15px;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 16px;
+}
+
+.vd-design .vui-page {
+  min-height: 100vh;
+}

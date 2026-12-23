@@ -29,7 +29,7 @@ jobs:
           host: mac
           target: desktop
           arch: clang_64
-          modules: qtcharts qtconnectivity qtserialbus qtserialport qtwebsockets
+          modules: qtcharts qtconnectivity qtserialbus qtserialport qtwebsockets qthttpserver
 
       - name: Install system dependencies
         run: |

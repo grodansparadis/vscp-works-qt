@@ -1024,6 +1024,21 @@ if(LIBSECRET_SUPPORT)
   target_compile_definitions(${PROJECT_NAME} PRIVATE VSCPWORKS_HAVE_LIBSECRET)
 endif()
 
+# UI designer: a web designer served on 127.0.0.1 (File -> UI designer).
+# Needs Qt HttpServer; without it VSCP Works is built without the designer.
+find_package(Qt6 ${REQUIRED_QT_VERSION} QUIET COMPONENTS HttpServer)
+if(TARGET Qt6::HttpServer)
+  message(STATUS "UI designer: on (Qt HttpServer found)")
+  file(GLOB_RECURSE UIDESIGNER_WEB_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
+       ${CMAKE_CURRENT_SOURCE_DIR}/uidesigner/web/*)
+  qt_add_resources(${PROJECT_NAME} "uidesigner" PREFIX "/" FILES ${UIDESIGNER_WEB_FILES})
+  target_sources(${PROJECT_NAME} PRIVATE src/cuidesignerserver.cpp src/cuidesignerserver.h)
+  target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::HttpServer)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE VSCPWORKS_UIDESIGNER)
+else()
+  message(STATUS "UI designer: off (install the Qt HttpServer module to build it)")
+endif()
+
 
 if(MSVC)
   add_definitions(-D_CRT_SECURE_NO_WARNINGS)

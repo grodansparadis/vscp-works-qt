@@ -103,6 +103,9 @@ static_assert(VSCPWORKS_CONNTYPE_RAWCAN == VSCPWORKS_NEWCONN_RAWCAN,
 #include <vector>
 
 #include "mainwindow.h"
+#ifdef VSCPWORKS_UIDESIGNER
+#include "cuidesignerserver.h"
+#endif
 
 namespace {
 
@@ -2533,6 +2536,11 @@ MainWindow::createActions()
   fileMenu->addAction(newMdfEditorAct);
   fileToolBar->addAction(newMdfEditorAct);
 
+  QAction* uiDesignerAct = new QAction(QIcon(":/page_edit.png"), tr("&UI designer..."), this);
+  uiDesignerAct->setStatusTip(tr("Design a web user interface for VSCP in the web browser"));
+  connect(uiDesignerAct, &QAction::triggered, this, &MainWindow::openUiDesigner);
+  fileMenu->addAction(uiDesignerAct);
+
   fileMenu->addSeparator();
 
   QAction* newMqttExplorerAct =
@@ -4189,6 +4197,40 @@ MainWindow::mdfEdit()
   w->raise();
   // https://wiki.qt.io/Technical_FAQ#QWidget_::activateWindow.28.29_-_behavior_under_windows
   w->activateWindow();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// openUiDesigner
+//
+// The designer is a web page served by VSCP Works on 127.0.0.1 and opened
+// in the user's browser
+//
+
+void
+MainWindow::openUiDesigner()
+{
+#ifdef VSCPWORKS_UIDESIGNER
+  vscpworks* pworks = (vscpworks*)QCoreApplication::instance();
+  if (nullptr == m_uiDesigner) {
+    m_uiDesigner = new CUiDesignerServer(pworks->m_shareFolder, this);
+  }
+  QString err;
+  if (!m_uiDesigner->start(&err)) {
+    QMessageBox::warning(this, tr(APPNAME), tr("The UI designer could not be started.\n\n%1").arg(err));
+    return;
+  }
+  QUrl url = m_uiDesigner->designerUrl();
+  if (!QDesktopServices::openUrl(url)) {
+    QMessageBox::information(this,
+                             tr(APPNAME),
+                             tr("Open this address in your web browser to use the UI designer:\n\n%1").arg(url.toString()));
+  }
+  statusBar()->showMessage(tr("UI designer: %1").arg(url.toString()), 10000);
+#else
+  QMessageBox::information(this,
+                           tr(APPNAME),
+                           tr("This build of VSCP Works has no UI designer (it needs the Qt HttpServer module)."));
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////

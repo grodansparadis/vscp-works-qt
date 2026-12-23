@@ -59,6 +59,7 @@ enum class itemType {
 
 
 class FileDownloader;
+class CUiDesignerServer;
 
 ///////////////////////////////////////////////////////////////////////////////
 // treeWidgetItemConn
@@ -152,6 +153,9 @@ private slots:
   /// Open the MDF validation test tool
   void newMdfTest();
     void mdfEdit();
+
+    /// Open the UI designer in the web browser
+    void openUiDesigner();
     /// Handle app. settings.
     void showMainsettings(void);
 
@@ -237,6 +241,9 @@ protected:
     void addLoadedConnections(void);          
 
 private:
+
+  /// The local web server of the UI designer (made when first used)
+  CUiDesignerServer* m_uiDesigner = nullptr;
 
   void createActions();
   void createStatusBar();

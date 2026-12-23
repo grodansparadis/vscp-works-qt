@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- UI designer (`File/UI designer...`): design web user interfaces for VSCP in the web browser. VSCP Works serves the designer on 127.0.0.1 (Qt HttpServer, optional at build time). Widgets are dragged from a sidebar onto pages, with previews for phone, tablet and desktop: top and bottom bars, text, labels, HTML, images, indicators, clocks, gauges, charts (uPlot), maps (Leaflet), event logs, buttons, button groups, switches, sliders and input fields, plus logic widgets (statistics, alarm, calculation, timer, variable) and custom widgets. Widgets show values from VSCP events (all measurement codings are decoded) and send events. They talk to VSCP over ws1, ws2 or MQTT over websockets. Scripts run behind widget, page and app events, VB style, with drop-down lists of objects and events. A project has several linked pages. It is exported as a static web site that any web server can serve, as a folder or a ZIP. The preview can be opened to the local network for trying it on a phone
+
 ## v26.12.19 - 2026-12-18
 
 - Debian package for Debian 13 trixie (amd64 and arm64), built in CI (workflow "Debian packages") against trixie's Qt 6.8 with `-DVSCPWORKS_PACKAGE_DEB=ON`; named `vscp-works-qt_<version>_<arch>_trixie.deb` for the VSCP apt repository (https://apt.vscp.org). Older releases (bookworm, Ubuntu 22.04/24.04) have no Qt 6.8 and keep using the AppImage

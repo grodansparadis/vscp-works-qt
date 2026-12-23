@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VSCP UI designer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='3' width='20' height='18' rx='3' fill='%230b72b9'/%3E%3Cpath d='M6 8h5v4H6zM13 8h5v9h-5zM6 14h5v3H6z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="designer.css">
+</head>
+<body>
+  <header class="d-toolbar" role="toolbar" aria-label="Designer">
+    <div class="d-brand" title="VSCP UI designer">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3" fill="currentColor" opacity=".9"/><path d="M6 8h5v4H6zM13 8h5v9h-5zM6 14h5v3H6z" fill="#fff"/></svg>
+      <span>UI designer</span>
+    </div>
+    <div class="d-group">
+      <button class="d-tb" data-cmd="open" title="Open or create a project (Ctrl+O)">Projects</button>
+      <span class="d-project" id="projectName" title="Project"></span>
+      <span class="d-saved" id="saveState"></span>
+    </div>
+    <div class="d-group">
+      <label class="d-sr" for="pageSelect">Page</label>
+      <select id="pageSelect" class="d-select" title="Page to design"></select>
+      <button class="d-tb d-icon" data-cmd="addPage" title="Add a page">+</button>
+    </div>
+    <div class="d-group d-devices" role="radiogroup" aria-label="Screen">
+      <button class="d-tb d-icon" data-device="phone" title="Phone" role="radio"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
+      <button class="d-tb d-icon" data-device="tablet" title="Tablet" role="radio"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
+      <button class="d-tb d-icon" data-device="desktop" title="PC" role="radio"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+      <button class="d-tb d-icon" data-cmd="rotate" title="Turn the screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></button>
+      <select id="zoomSelect" class="d-select" title="Zoom">
+        <option value="fit">Fit</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option>
+      </select>
+    </div>
+    <div class="d-group">
+      <button class="d-tb d-icon" data-cmd="undo" title="Undo (Ctrl+Z)">↶</button>
+      <button class="d-tb d-icon" data-cmd="redo" title="Redo (Ctrl+Y)">↷</button>
+    </div>
+    <div class="d-spacer"></div>
+    <div class="d-group">
+      <button class="d-tb" data-cmd="code" title="Event code (F7)">Code</button>
+      <button class="d-tb" data-cmd="settings" title="Project settings, theme and connections">Settings</button>
+      <button class="d-tb d-run" data-cmd="run" id="runBtn" title="Run the interface here, with live data (F5)">▶ Run</button>
+      <button class="d-tb" data-cmd="preview" title="Open the saved interface in a new tab">Preview</button>
+      <button class="d-tb d-primary" data-cmd="export" title="Make the web site">Export</button>
+    </div>
+  </header>
+
+  <div class="d-main">
+    <aside class="d-palette" id="palette" aria-label="Widgets"></aside>
+
+    <section class="d-center">
+      <div class="d-stage" id="stage">
+        <div class="d-device" id="device">
+          <iframe id="canvas" title="Design canvas" src="canvas.html"></iframe>
+        </div>
+      </div>
+      <div class="d-tray" id="tray" aria-label="Widgets without a look">
+        <span class="d-tray-title" title="Logic widgets have no look of their own: drop them anywhere on the page">Logic</span>
+        <div class="d-tray-items" id="trayItems"></div>
+      </div>
+      <div class="d-console" id="console">
+        <div class="d-console-head">
+          <span>Console</span>
+          <span class="d-spacer"></span>
+          <button class="d-link" data-cmd="clearConsole">Clear</button>
+          <button class="d-link" data-cmd="toggleConsole" id="consoleToggle">Hide</button>
+        </div>
+        <div class="d-console-body" id="consoleBody" role="log" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <aside class="d-side" aria-label="Properties">
+      <nav class="d-tabs" role="tablist">
+        <button role="tab" data-tab="props" class="d-tab-on">Properties</button>
+        <button role="tab" data-tab="pages">Pages</button>
+        <button role="tab" data-tab="conns">Connections</button>
+      </nav>
+      <div class="d-panel" id="panel-props" role="tabpanel"></div>
+      <div class="d-panel" id="panel-pages" role="tabpanel" hidden></div>
+      <div class="d-panel" id="panel-conns" role="tabpanel" hidden></div>
+    </aside>
+  </div>
+
+  <div class="d-menu" id="ctxMenu" hidden></div>
+  <div id="dialogs"></div>
+
+  <script src="../site/vscpui/vscpui-core.js"></script>
+  <script src="../site/vscpui/vscpui-conn.js"></script>
+  <script src="../site/vscpui/vscpui-widgets.js"></script>
+  <script src="vscp-events.js"></script>
+  <script src="designer.js"></script>
+</body>
+</html>
