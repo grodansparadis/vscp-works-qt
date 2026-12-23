@@ -111,6 +111,23 @@ jobs:
         OUTPUT: vscpworks-${{ steps.version.outputs.version }}-x86_64.AppImage
       run: ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage  
 
+    # Qt Installer Framework installer (.run) from the same AppDir, with Qt
+    # bundled: installs to ~/vscp-works-qt (/opt/vscp-works-qt as root) with
+    # a menu entry and a maintenance tool for removing it
+    - name: Install Qt Installer Framework
+      shell: bash
+      run: pipx run --spec aqtinstall aqt install-tool linux desktop tools_ifw -O "${{github.workspace}}/ifw"
+
+    - name: Make installer
+      shell: bash
+      env:
+        IQTA_TOOLS: ${{github.workspace}}/ifw/Tools
+      run: |
+        cmake -DSOURCE_DIR="${{github.workspace}}" -DDATA_DIR="${{github.workspace}}/build/AppDir" \
+              -DVERSION="${{ steps.version.outputs.version }}" \
+              -DOUTPUT="${{github.workspace}}/build/vscp-works-qt-${{ steps.version.outputs.version }}-linux-x86_64-installer.run" \
+              -P "${{github.workspace}}/cmake/package_ifw.cmake"
+
     - name: Write SHA256SUMS
       id: sha256sums_110
       continue-on-error: true
@@ -118,6 +135,7 @@ jobs:
       run: |
         bash "${GITHUB_WORKSPACE//\\//}/.github/scripts/write-sha256sums.sh" "SHA256SUMS-vscp-works-qt-${{ steps.version.outputs.version }}" <<'SHA256SUMS_PATTERNS'
         ${{github.workspace}}/build/vscpworks*.AppImage
+        ${{github.workspace}}/build/vscp-works-qt-*-installer.run
         SHA256SUMS_PATTERNS
 
     - uses: actions/upload-artifact@v7
@@ -125,4 +143,5 @@ jobs:
         name: vscp-works-qt-${{ steps.version.outputs.version }}
         path: |
           ${{github.workspace}}/build/vscpworks*.AppImage
+          ${{github.workspace}}/build/vscp-works-qt-*-installer.run
           ${{ steps.sha256sums_110.outputs.file }}

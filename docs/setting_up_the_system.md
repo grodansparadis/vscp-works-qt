@@ -4,7 +4,7 @@
 
 1. **Download the installer**
   - Go to the [VSCP Works GitHub Releases](https://github.com/grodansparadis/vscp-works-qt/releases) page.
-  - Download the latest installer for your operating system.
+  - Download the latest installer for your operating system (see the table below).
 
 2. **Install the application**
   - Run the installer you downloaded.
@@ -36,3 +36,21 @@
   - Use `Help` > `Check for updates...` to see if a new version is available.
 
 After these steps, VSCP Works is set up and ready to use.
+
+## Downloads
+
+Each release has these files (`<version>` is for example `26.12.22`):
+
+| System | File | What it is |
+| ------ | ---- | ---------- |
+| Windows | `vscp-works-qt-<version>-windows-installer.exe` | Installer. Installs to `Program Files\VSCP Works` with Start menu and desktop shortcuts |
+| Windows | `vscp-works-qt-<version>-windows-install.zip` | The same files as a ZIP, to unpack anywhere and run `bin\vscp-works-qt.exe` |
+| macOS | `vscp-works-qt-<version>-macos-installer.dmg` | Installer. Installs `VSCP Works` in `Applications` |
+| macOS | `vscp-works-qt-<version>-macos-install.tar.gz` | The app bundle as an archive |
+| Linux | `vscp-works-qt-<version>-linux-x86_64-installer.run` | Installer (x86-64). Installs to `~/vscp-works-qt`, or `/opt/vscp-works-qt` when run as root, with a menu entry. Make it executable first: `chmod +x vscp-works-qt-*-installer.run` |
+| Linux | `vscpworks-<version>-x86_64.AppImage` | One file that runs without installing (`chmod +x`, then start it) |
+| Debian 13 | `vscp-works-qt_<version>_<arch>_trixie.deb` | Debian package (amd64, arm64), also in the [VSCP apt repository](https://apt.vscp.org): `sudo apt install vscp-works-qt` |
+
+The installers come with a maintenance tool, `vscp-works-qt-maintenance`, in the install folder (on Windows also in the Start menu as *Uninstall or update VSCP Works*). Use it to remove VSCP Works. Your settings and data in the share folder are kept.
+
+The Linux installer and the AppImage bundle Qt and run on distributions with glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later). The installers are made with the [Qt Installer Framework](https://doc.qt.io/qtinstallerframework/); see `installer/` and `cmake/package_ifw.cmake` in the source to build one yourself.

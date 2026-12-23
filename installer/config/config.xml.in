@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Qt Installer Framework: installer settings. cmake/package_ifw.cmake fills
+     in the @...@ values and copies the icon next to this file. -->
+<Installer>
+    <Name>VSCP Works</Name>
+    <Version>@VERSION@</Version>
+    <Title>VSCP Works @VERSION@</Title>
+    <Publisher>Grodans Paradis AB, the VSCP project</Publisher>
+    <ProductUrl>https://www.vscp.org</ProductUrl>
+    <InstallerApplicationIcon>vscpworks</InstallerApplicationIcon>
+    <InstallerWindowIcon>vscpworks.png</InstallerWindowIcon>
+    <Logo>logo.png</Logo>
+    <StartMenuDir>VSCP Works</StartMenuDir>
+    <TargetDir>@TARGET_DIR@</TargetDir>
+    <AdminTargetDir>@ADMIN_TARGET_DIR@</AdminTargetDir>
+    <MaintenanceToolName>vscp-works-qt-maintenance</MaintenanceToolName>
+    <RunProgram>@RUN_PROGRAM@</RunProgram>
+    <RunProgramDescription>Start VSCP Works</RunProgramDescription>
+    <WizardStyle>Modern</WizardStyle>
+    <WizardDefaultWidth>640</WizardDefaultWidth>
+    <WizardDefaultHeight>480</WizardDefaultHeight>
+    <AllowSpaceInPath>true</AllowSpaceInPath>
+    <AllowNonAsciiCharacters>true</AllowNonAsciiCharacters>
+    <RemoveTargetDir>true</RemoveTargetDir>
+</Installer>

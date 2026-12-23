@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package>
+    <DisplayName>VSCP Works</DisplayName>
+    <Description>VSCP Works, the VSCP toolbox: discover, configure and talk to VSCP devices, and design web user interfaces for them.</Description>
+    <Version>@VERSION@</Version>
+    <ReleaseDate>@RELEASE_DATE@</ReleaseDate>
+    <Default>true</Default>
+    <ForcedInstallation>true</ForcedInstallation>
+    <Script>installscript.qs</Script>
+    <Licenses>
+        <License name="MIT License" file="license.txt" />
+    </Licenses>
+</Package>

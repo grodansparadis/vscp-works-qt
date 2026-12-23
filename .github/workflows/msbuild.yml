@@ -95,6 +95,23 @@ jobs:
           Copy-Item "${{ github.workspace }}/.vcpkg/installed/${{ env.TRIPLET }}/bin/*.dll" "${{ github.workspace }}/staging/bin/"
           Get-ChildItem "${{ github.workspace }}/staging/bin" -Filter *.dll | Select-Object -ExpandProperty Name
 
+      # Qt Installer Framework installer (.exe) from the same install tree:
+      # installs to Program Files with Start menu and desktop shortcuts and a
+      # maintenance tool for updating or removing it
+      - name: Install Qt Installer Framework
+        shell: pwsh
+        run: pipx run --spec aqtinstall aqt install-tool windows desktop tools_ifw -O "${{ github.workspace }}/ifw"
+
+      - name: Make installer
+        shell: pwsh
+        env:
+          IQTA_TOOLS: ${{ github.workspace }}/ifw/Tools
+        run: |
+          cmake "-DSOURCE_DIR=${{ github.workspace }}" "-DDATA_DIR=${{ github.workspace }}/staging" `
+                "-DVERSION=${{ steps.version.outputs.version }}" `
+                "-DOUTPUT=${{ github.workspace }}/vscp-works-qt-${{ steps.version.outputs.version }}-windows-installer.exe" `
+                -P "${{ github.workspace }}/cmake/package_ifw.cmake"
+
       - name: Pack install tree
         shell: pwsh
         run: |
@@ -107,6 +124,7 @@ jobs:
         run: |
           bash "${GITHUB_WORKSPACE//\\//}/.github/scripts/write-sha256sums.sh" "SHA256SUMS-vscp-works-qt-${{ steps.version.outputs.version }}-windows-install" <<'SHA256SUMS_PATTERNS'
           ${{ github.workspace }}/vscp-works-qt-${{ steps.version.outputs.version }}-windows-install.zip
+          ${{ github.workspace }}/vscp-works-qt-${{ steps.version.outputs.version }}-windows-installer.exe
           SHA256SUMS_PATTERNS
 
       - name: Upload install artifact
@@ -115,4 +133,5 @@ jobs:
           name: vscp-works-qt-${{ steps.version.outputs.version }}-windows-install
           path: |
             ${{ github.workspace }}/vscp-works-qt-${{ steps.version.outputs.version }}-windows-install.zip
+            ${{ github.workspace }}/vscp-works-qt-${{ steps.version.outputs.version }}-windows-installer.exe
             ${{ steps.sha256sums_89.outputs.file }}

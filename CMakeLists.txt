@@ -1068,12 +1068,10 @@ if(CPACK_PACKAGE_VERSION_MAJOR STREQUAL "" OR
 endif()
 set(CPACK_PACKAGE_VERSION "${CPACK_PACKAGE_VERSION_MAJOR}.${CPACK_PACKAGE_VERSION_MINOR}.${CPACK_PACKAGE_VERSION_PATCH}")
 
+# Installers made with the Qt Installer Framework are built from the
+# deployed install tree by cmake/package_ifw.cmake (see installer/), not
+# by CPack.
 set(CPACK_GENERATOR "TGZ" CACHE STRING "CPack generator(s)")
-if(WIN32)
-  set(CPACK_IFW_ROOT "G:/Qt/QtIFW-4.8.1" CACHE PATH "Qt Installer Framework root")
-else()
-  set(CPACK_IFW_ROOT "$ENV{HOME}/Qt/QtIFW-4.8.1" CACHE PATH "Qt Installer Framework root")
-endif()
 
 if(UNIX AND NOT APPLE)
   find_program(LINUXDEPLOYQT_EXECUTABLE NAMES linuxdeployqt linuxdeployqt-continuous-x86_64.AppImage HINTS
@@ -1088,30 +1086,6 @@ if(UNIX AND NOT APPLE)
       set(CPACK_GENERATOR "TGZ" CACHE STRING "CPack generator(s)" FORCE)
     endif()
   endif()
-endif()
-
-find_program(BINARYCREATOR_EXECUTABLE NAMES binarycreator binarycreator.exe HINTS
-  "${CPACK_IFW_ROOT}/bin"
-  "$ENV{QTIFW_ROOT}/bin"
-  "$ENV{QTDIR}/Tools/QtInstallerFramework/bin"
-  "$ENV{QTDIR}/bin"
-)
-
-set(CPACK_USE_IFW OFF)
-if(BINARYCREATOR_EXECUTABLE)
-  set(CPACK_USE_IFW ON)
-endif()
-
-if(CPACK_USE_IFW)
-  set(CPACK_GENERATOR "IFW" CACHE STRING "CPack generator(s)" FORCE)
-elseif(UNIX AND NOT APPLE AND LINUXDEPLOYQT_EXECUTABLE)
-  if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.2) # CPack AppImage generator
-    set(CPACK_GENERATOR "TGZ;AppImage" CACHE STRING "CPack generator(s)" FORCE)
-  else()
-    set(CPACK_GENERATOR "TGZ" CACHE STRING "CPack generator(s)" FORCE)
-  endif()
-else()
-  set(CPACK_GENERATOR "TGZ" CACHE STRING "CPack generator(s)" FORCE)
 endif()
 
 # Debian package (-DVSCPWORKS_PACKAGE_DEB=ON): installs to /usr and uses the
@@ -1151,42 +1125,6 @@ if(UNIX AND NOT APPLE)
   )
 endif()
 
-if(CPACK_GENERATOR MATCHES "IFW")
-  include(CPackIFW)
-
-  set(CPACK_IFW_PACKAGE_NAME "vscp-works-qt")
-  set(CPACK_IFW_PACKAGE_TITLE "VSCP Works Installer")
-  set(CPACK_IFW_PACKAGE_PUBLISHER "Grodans Paradis AB")
-  set(CPACK_IFW_PACKAGE_WIZARD_STYLE "Aero")
-  set(CPACK_IFW_PACKAGE_WIZARD_SHOW_PAGE_LIST OFF)
-
-  set(CPACK_RESOURCE_FILE_LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/install/licence.txt)
-
-  if(WIN32)
-    # Adds license info to package.xml file
-    # Also copies licence.txt to 'meta' directory to display the license text in the installer.
-    cpack_ifw_configure_component(${COMPONENT_NAME_MAIN} LICENSES "ICS License" ${CPACK_RESOURCE_FILE_LICENSE})
-
-    # Customizing the UI with a script
-    cpack_ifw_configure_component(${COMPONENT_NAME_MAIN} SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/../AwesomeWorld-Installer/installscript.qs)
-    # ... and an associated .ui file
-    cpack_ifw_configure_component(${COMPONENT_NAME_MAIN} USER_INTERFACES ${CMAKE_CURRENT_SOURCE_DIR}/../AwesomeWorld-Installer/page.ui)
-
-    find_program(WINDEPLOYQT windeployqt HINTS "${_qt_bin_dir}")
-    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/deploy-qt-windows.cmake.in" "${CMAKE_CURRENT_SOURCE_DIR}/deploy-qt-windows.cmake" @ONLY)
-
-    # Adds basic repository entries to config.xml file
-    # Runs repogen command on the packages directory
-    cpack_ifw_add_repository("vscpworks" URL "https://vscp.org/downloads/vscpworks" )
-  else()
-    find_program(LINUXDEPLOYQT linuxdeployqt HINTS "${_qt_bin_dir}")
-    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/deploy-qt-linux.cmake.in" "${CMAKE_CURRENT_SOURCE_DIR}/deploy-qt-linux.cmake" @ONLY)
-    set(CPACK_PACKAGING_INSTALL_PREFIX "/opt")
-  endif()
-else()
-  message(STATUS "Qt Installer Framework not found; using CPack generator '${CPACK_GENERATOR}'")
-  set(CPACK_PACKAGING_INSTALL_PREFIX "")
-endif()
 
 endif() # "${CMAKE_ROOT}/Modules/CPack.cmake"
 
