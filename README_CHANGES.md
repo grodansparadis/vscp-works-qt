@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.22 - 2026-12-23
+
 - UI designer (`File/UI designer...`): design web user interfaces for VSCP in the web browser. VSCP Works serves the designer on 127.0.0.1 (Qt HttpServer, optional at build time). Widgets are dragged from a sidebar onto pages, with previews for phone, tablet and desktop: top and bottom bars, text, labels, HTML, images, indicators, clocks, gauges, charts (uPlot), maps (Leaflet), event logs, buttons, button groups, switches, sliders and input fields, plus logic widgets (statistics, alarm, calculation, timer, variable) and custom widgets. Widgets show values from VSCP events (all measurement codings are decoded) and send events. They talk to VSCP over ws1, ws2 or MQTT over websockets. Scripts run behind widget, page and app events, VB style, with drop-down lists of objects and events. A project has several linked pages. It is exported as a static web site that any web server can serve, as a folder or a ZIP. The preview can be opened to the local network for trying it on a phone
 
 ## v26.12.19 - 2026-12-18
