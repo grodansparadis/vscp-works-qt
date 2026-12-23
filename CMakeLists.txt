@@ -1036,7 +1036,7 @@ if(TARGET Qt6::HttpServer)
   target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::HttpServer)
   target_compile_definitions(${PROJECT_NAME} PRIVATE VSCPWORKS_UIDESIGNER)
 else()
-  message(STATUS "UI designer: off (install the Qt HttpServer module to build it)")
+  message(STATUS "UI designer: off (install the Qt HttpServer and Qt WebSockets modules to build it)")
 endif()
 
 

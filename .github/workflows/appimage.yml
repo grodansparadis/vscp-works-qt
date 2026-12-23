@@ -49,7 +49,7 @@ jobs:
         host: 'linux'
         target: 'desktop'
         arch: 'linux_gcc_64'
-        modules: 'qtcharts qtconnectivity qtserialbus qtserialport qthttpserver'
+        modules: 'qtcharts qtconnectivity qtserialbus qtserialport qtwebsockets qthttpserver'
 
     - name: Setup cmake
       uses: jwlawson/actions-setup-cmake@v2
