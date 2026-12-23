@@ -1284,4 +1284,1280 @@
       this.fire('change', { value: v });
     },
   });
+
+  // ---------------------------------------------------------------------------
+  // More widgets: layout helpers, value tiles and multi-value displays,
+  // controls for levels, set points, colours and PIN codes, and logic for
+  // filtering, comparing, counting, watching and scheduling.
+  // ---------------------------------------------------------------------------
+
+  Object.assign(ICON, {
+    divider: svg('<path d="M3 12h18"/><path d="M3 6h8M3 18h12" opacity=".45"/>'),
+    navbutton: svg('<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M11 9l3 3-3 3"/>'),
+    stat: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 15l3-3 2 2 5-5"/><path d="M7 8h4"/>'),
+    bargauge: svg('<path d="M4 6h13M4 12h9M4 18h16"/>'),
+    valuetable: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M12 4v16"/>'),
+    statetext: svg('<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="8" cy="12" r="2" fill="currentColor"/><path d="M12 12h5"/>'),
+    compass: svg('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
+    battery: svg('<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M5 10v4M8 10v4"/>'),
+    barchart: svg('<path d="M3 20h18"/><rect x="5" y="11" width="3" height="9"/><rect x="10.5" y="6" width="3" height="14"/><rect x="16" y="14" width="3" height="6"/>'),
+    webview: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M6 6h.01M8.5 6h.01"/><circle cx="12" cy="14" r="3"/>'),
+    select: svg('<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M14 11l2 2 2-2"/>'),
+    stepper: svg('<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M5 12h3M17.5 10.5v3M16 12h3M10 7v10M14 7v10"/>'),
+    knob: svg('<circle cx="12" cy="12" r="8"/><path d="M12 12l3.5-3.5"/><path d="M5 19l-1 1M19 19l1 1" opacity=".5"/>'),
+    colorpicker: svg('<circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><circle cx="15" cy="9" r="1.5"/><circle cx="9" cy="15" r="1.5"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/>'),
+    keypad: svg('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h.01M12 7h.01M16 7h.01M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M12 18.5h.01"/>'),
+    thermostat: svg('<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v6"/><path d="M18 6h3M19.5 4.5v3" />'),
+    compare: svg('<path d="M4 8h6M4 16h6M14 6l6 6-6 6"/>'),
+    filter: svg('<path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0" opacity=".45"/><path d="M3 13h18"/>'),
+    rate: svg('<path d="M4 18L20 6"/><path d="M14 6h6v6"/>'),
+    integrate: svg('<path d="M14 4c-2 0-2 2-2.5 8S10 20 8 20"/><path d="M15 9h5M15 15h5" opacity=".6"/>'),
+    watchdog: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6M12 17h.01"/>'),
+    counter: svg('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 10v4M12 10h2v4h-2M17 10v4"/>'),
+    gate: svg('<path d="M5 6h6a6 6 0 0 1 0 12H5z"/><path d="M2 9h3M2 15h3M17 12h5"/>'),
+    schedule: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/>'),
+  });
+  VscpUI.icons = Object.assign(VscpUI.icons || {}, ICON);
+
+  // A value as text, or a dash when there is none
+  const show = (v, dec) => (v === undefined || v === null || v === '' || (typeof v === 'number' && !Number.isFinite(v)) ? '–' : U.fmt(v, dec));
+
+  // Subscribe every entry of a 'series' property; fn(index, value, meta)
+  function bindSeries(w, fn) {
+    (w.props.series || []).forEach((sr, i) => {
+      if (sr && sr.source) w.unsubs.push(w.app.subscribe(sr.source, (v, meta) => fn(i, v, meta), w));
+    });
+  }
+  const SERIES = (dflt) => ({ name: 'series', label: 'Values', type: 'series', default: dflt, group: 'Data' });
+
+  // ---- layout helpers
+
+  W('divider', {
+    title: 'Divider',
+    category: 'Layout',
+    icon: ICON.divider,
+    frame: 'none',
+    size: { w: 12, h: 1 },
+    props: [TXT('text', 'Text', ''), SEL('align', 'Text position', ['left', 'center', 'right'], 'left'), COL('lineColor', 'Line colour', '')],
+    create(el) {
+      const p = this.props;
+      el.classList.add('vui-divider', 'vui-divider-' + p.align);
+      if (p.lineColor) el.style.setProperty('--vui-divider', p.lineColor);
+      U.el('span', 'vui-divider-line', el);
+      if (p.text) U.el('span', 'vui-divider-text', el).textContent = p.text;
+      U.el('span', 'vui-divider-line', el);
+    },
+  });
+
+  W('navbutton', {
+    title: 'Page link',
+    category: 'Layout',
+    icon: ICON.navbutton,
+    frame: 'none',
+    size: { w: 3, h: 1 },
+    props: [
+      TXT('text', 'Text', 'More'),
+      TXT('icon', 'Icon (emoji or text)', ''),
+      SEL('go', 'Go to', ['page', 'back', 'forward', 'menu'], 'page'),
+      TXT('page', 'Page name (for "page")', ''),
+      COL('buttonColor', 'Button colour', ''),
+    ],
+    events: ['click'],
+    create(el) {
+      const p = this.props;
+      const b = U.el('button', 'vui-btn vui-navbtn', el);
+      b.type = 'button';
+      b.innerHTML =
+        (p.icon ? '<span class="vui-btn-icon">' + U.esc(p.icon) + '</span>' : '') +
+        '<span>' + U.esc(p.text) + '</span>' +
+        (p.go === 'page' || p.go === 'forward' ? '<span class="vui-navbtn-arrow">›</span>' : '');
+      if (p.buttonColor) b.style.setProperty('--vui-btn', p.buttonColor);
+      b.disabled = p.enabled === false;
+      if (this.design) return;
+      b.onclick = () => {
+        const ui = this.app.ui;
+        if (p.go === 'back') ui.back();
+        else if (p.go === 'forward') ui.forward();
+        else if (p.go === 'menu') ui.menu(true);
+        else if (p.page) ui.show(p.page);
+        this.fire('click');
+      };
+    },
+  });
+
+  // ---- display
+
+  W('stat', {
+    title: 'Value tile',
+    category: 'Display',
+    icon: ICON.stat,
+    size: { w: 3, h: 2 },
+    props: [
+      TXT('label', 'Label', 'Power'),
+      TXT('unit', 'Unit', 'W'),
+      NUM('decimals', 'Decimals', 0),
+      AREA('thresholds', 'Colours', '0:#73bf69\n1000:#f2cc0c\n2000:#f2495c', 'General', 'value:colour pairs; the colour of the highest value below the data is used'),
+      SEL('colorMode', 'Colour', ['value', 'background', 'none'], 'value'),
+      BOOL('sparkline', 'Show a sparkline', true),
+      NUM('points', 'Sparkline points', 60),
+      BOOL('trend', 'Show the trend arrow', true),
+      source(),
+    ],
+    create(el) {
+      const s = this.state;
+      el.classList.add('vui-stat');
+      s.spark = U.el('div', 'vui-stat-spark', el);
+      const top = U.el('div', 'vui-stat-top', el);
+      U.el('div', 'vui-stat-label', top).textContent = this.props.label;
+      s.trend = U.el('span', 'vui-stat-trend', top);
+      const row = U.el('div', 'vui-stat-row', el);
+      s.val = U.el('span', 'vui-stat-value', row);
+      U.el('span', 'vui-stat-unit', row).textContent = this.props.unit;
+      s.list = s.list || [];
+      if (this.design && !s.list.length) for (let i = 0; i < 30; i++) s.list.push(1200 + 500 * Math.sin(i / 4) + 120 * Math.sin(i * 1.7));
+      this.def.flush.call(this);
+    },
+    input(v, meta) {
+      const n = Number(v);
+      const s = this.state;
+      if (Number.isFinite(n)) {
+        s.prev = s.last;
+        s.last = n;
+        s.list.push(n);
+        while (s.list.length > Math.max(2, U.int(this.props.points, 60))) s.list.shift();
+      }
+      this.setValue(v, meta);
+    },
+    flush() {
+      const p = this.props;
+      const s = this.state;
+      const v = this.value !== undefined ? this.value : this.design ? s.list[s.list.length - 1] : undefined;
+      s.val.textContent = show(v, U.int(p.decimals, 0));
+      const c = Number.isFinite(Number(v)) ? U.stopColor(U.stops(p.thresholds), Number(v), '') : '';
+      s.val.style.color = p.colorMode === 'value' ? c : '';
+      this.el.style.background = p.colorMode === 'background' && c ? c : p.background || '';
+      this.el.classList.toggle('vui-stat-filled', p.colorMode === 'background' && !!c);
+      // Trend: up, down or level against the previous value
+      if (p.trend && s.prev !== undefined && s.last !== undefined) {
+        const d = s.last - s.prev;
+        s.trend.textContent = d > 0 ? '▲' : d < 0 ? '▼' : '▬';
+        s.trend.className = 'vui-stat-trend ' + (d > 0 ? 'vui-up' : d < 0 ? 'vui-down' : '');
+      } else s.trend.textContent = '';
+      // Sparkline in the background
+      if (p.sparkline && s.list.length > 1) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const x of s.list) {
+          if (x < lo) lo = x;
+          if (x > hi) hi = x;
+        }
+        const span = hi - lo || 1;
+        const n = s.list.length - 1;
+        const pts = s.list.map((x, i) => ((i / n) * 100).toFixed(2) + ',' + (38 - ((x - lo) / span) * 34).toFixed(2)).join(' ');
+        const col = c || 'var(--vui-primary)';
+        s.spark.innerHTML =
+          '<svg viewBox="0 0 100 40" preserveAspectRatio="none"><polygon points="0,40 ' + pts + ' 100,40" fill="' + U.esc(col) +
+          '" fill-opacity=".15"/><polyline points="' + pts + '" fill="none" stroke="' + U.esc(col) +
+          '" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>';
+      } else s.spark.innerHTML = '';
+    },
+  });
+
+  W('bargauge', {
+    title: 'Bar gauge',
+    category: 'Display',
+    icon: ICON.bargauge,
+    size: { w: 4, h: 3 },
+    props: [
+      NUM('min', 'Minimum', 0),
+      NUM('max', 'Maximum', 100),
+      TXT('unit', 'Unit', '%'),
+      NUM('decimals', 'Decimals', 0),
+      AREA('thresholds', 'Colours (empty: each value its own colour)', '', 'General', 'value:colour pairs, as for the gauge'),
+      SEL('style', 'Style', ['gradient', 'solid', 'segments'], 'gradient'),
+      SERIES([
+        { label: 'Kitchen', color: '#73bf69', source: null },
+        { label: 'Living room', color: '#5794f2', source: null },
+        { label: 'Bedroom', color: '#ff9830', source: null },
+      ]),
+    ],
+    create(el) {
+      const p = this.props;
+      el.classList.add('vui-bargauge', 'vui-bargauge-' + p.style);
+      this.state.vals = this.state.vals || [];
+      this.state.rows = (p.series || []).map((sr) => {
+        const r = U.el('div', 'vui-bg-row', el);
+        U.el('span', 'vui-bg-label', r).textContent = sr.label || '';
+        const track = U.el('span', 'vui-bg-track', r);
+        const bar = U.el('span', 'vui-bg-bar', track);
+        const val = U.el('span', 'vui-bg-val', r);
+        return { bar, val, color: sr.color || 'var(--vui-primary)' };
+      });
+      if (this.design) this.state.vals = this.state.rows.map((x, i) => U.num(p.min, 0) + (U.num(p.max, 100) - U.num(p.min, 0)) * (0.8 - i * 0.22));
+      this.def.flush.call(this);
+    },
+    start() {
+      bindSeries(this, (i, v) => {
+        this.state.vals[i] = Number(v);
+        this.value = v;
+        this.app.queue(this);
+      });
+    },
+    flush() {
+      const p = this.props;
+      const lo = U.num(p.min, 0);
+      const hi = U.num(p.max, 100);
+      const stops = U.stops(p.thresholds);
+      this.state.rows.forEach((r, i) => {
+        const v = this.state.vals[i];
+        const ok = Number.isFinite(v);
+        const f = ok ? U.clamp((v - lo) / (hi - lo || 1), 0, 1) : 0;
+        const c = ok && stops.length ? U.stopColor(stops, v, r.color) : r.color;
+        r.bar.style.width = (f * 100).toFixed(1) + '%';
+        r.bar.style.setProperty('--vui-bg-color', c);
+        r.val.textContent = ok ? U.fmt(v, U.int(p.decimals, 0)) + (p.unit ? ' ' + p.unit : '') : '–';
+        r.val.style.color = c;
+      });
+    },
+  });
+
+  W('valuetable', {
+    title: 'Value table',
+    category: 'Display',
+    icon: ICON.valuetable,
+    size: { w: 4, h: 3 },
+    props: [
+      AREA('units', 'Units, one per row', '°C\n%\nhPa', 'General', 'In the same order as the values'),
+      NUM('decimals', 'Decimals', 1),
+      BOOL('showTime', 'Show the time of the last update', true),
+      SERIES([
+        { label: 'Temperature', color: '', source: null },
+        { label: 'Humidity', color: '', source: null },
+        { label: 'Pressure', color: '', source: null },
+      ]),
+    ],
+    create(el) {
+      const p = this.props;
+      const units = String(p.units || '').split('\n');
+      this.state.vals = this.state.vals || [];
+      this.state.times = this.state.times || [];
+      const t = U.el('table', 'vui-vtable', el);
+      this.state.rows = (p.series || []).map((sr, i) => {
+        const tr = U.el('tr', '', t);
+        U.el('td', 'vui-vt-label', tr).textContent = sr.label || '';
+        const v = U.el('td', 'vui-vt-val', tr);
+        if (sr.color) v.style.color = sr.color;
+        U.el('td', 'vui-vt-unit', tr).textContent = (units[i] || '').trim();
+        const tm = p.showTime ? U.el('td', 'vui-vt-time', tr) : null;
+        return { v, tm };
+      });
+      this.def.flush.call(this);
+    },
+    start() {
+      bindSeries(this, (i, v) => {
+        this.state.vals[i] = v;
+        this.state.times[i] = new Date();
+        this.value = v;
+        this.app.queue(this);
+      });
+    },
+    flush() {
+      const dec = U.int(this.props.decimals, 1);
+      this.state.rows.forEach((r, i) => {
+        r.v.textContent = show(this.state.vals[i], dec);
+        if (r.tm) r.tm.textContent = this.state.times[i] ? this.state.times[i].toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      });
+    },
+  });
+
+  W('statetext', {
+    title: 'State text',
+    category: 'Display',
+    icon: ICON.statetext,
+    size: { w: 3, h: 1 },
+    props: [
+      TXT('label', 'Label', 'Garage door'),
+      AREA('states', 'States', '0:Closed:#73bf69\n1:Open:#f2495c\n2:Moving:#f2cc0c', 'General', 'value:text:colour per line; the value can also be text'),
+      TXT('unknown', 'Text for other values', 'Unknown'),
+      source(),
+    ],
+    create(el) {
+      el.classList.add('vui-statetext');
+      U.el('span', 'vui-st-label', el).textContent = this.props.label;
+      this.state.badge = U.el('span', 'vui-st-badge', el);
+      this.def.value.call(this, this.value);
+    },
+    value(v) {
+      const list = String(this.props.states || '')
+        .split('\n')
+        .map((l) => l.split(':'))
+        .filter((a) => a.length >= 2);
+      const hit = v === undefined ? null : list.find((a) => a[0].trim() === String(v) || (a[0].trim() !== '' && Number(a[0]) === Number(v)));
+      const b = this.state.badge;
+      b.textContent = hit ? hit[1].trim() : v === undefined ? '–' : this.props.unknown;
+      const c = hit && hit[2] ? hit.slice(2).join(':').trim() : '';
+      b.style.background = c || '';
+      b.classList.toggle('vui-st-plain', !c);
+    },
+  });
+
+  W('compass', {
+    title: 'Compass',
+    category: 'Display',
+    icon: ICON.compass,
+    size: { w: 3, h: 3 },
+    props: [
+      TXT('label', 'Label', 'Wind'),
+      TXT('unit', 'Unit of the second value', 'm/s'),
+      BOOL('cardinal', 'Show the direction as N, NE, E ...', true),
+      source('source', 'Direction (degrees)'),
+      source('speedSource', 'Second value, for example speed'),
+    ],
+    create(el) {
+      const s = this.state;
+      el.classList.add('vui-compass');
+      let ticks = '';
+      for (let a = 0; a < 360; a += 30) {
+        const r = (a * Math.PI) / 180;
+        const x1 = 50 + 40 * Math.sin(r);
+        const y1 = 50 - 40 * Math.cos(r);
+        const x2 = 50 + 44 * Math.sin(r);
+        const y2 = 50 - 44 * Math.cos(r);
+        ticks += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+      }
+      el.innerHTML =
+        '<svg viewBox="0 0 100 100" class="vui-compass-svg"><circle cx="50" cy="50" r="46" class="vui-compass-ring"/>' +
+        '<g class="vui-compass-ticks">' + ticks + '</g>' +
+        '<text x="50" y="16" class="vui-compass-n">N</text><text x="86" y="53" class="vui-compass-c">E</text>' +
+        '<text x="50" y="90" class="vui-compass-c">S</text><text x="14" y="53" class="vui-compass-c">W</text>' +
+        '<g class="vui-compass-needle"><path d="M50 18 L56 50 L50 46 L44 50 Z" class="vui-compass-head"/><path d="M50 82 L56 50 L50 54 L44 50 Z" class="vui-compass-tail"/></g>' +
+        '</svg><div class="vui-compass-text"><span class="vui-compass-dir">–</span><span class="vui-compass-speed"></span></div>' +
+        '<div class="vui-compass-label"></div>';
+      el.querySelector('.vui-compass-label').textContent = this.props.label;
+      s.needle = el.querySelector('.vui-compass-needle');
+      s.dir = el.querySelector('.vui-compass-dir');
+      s.spd = el.querySelector('.vui-compass-speed');
+      this.def.flush.call(this);
+    },
+    input(v, meta) {
+      if (meta.source === 'speedSource') {
+        this.state.speed = v;
+        this.app.queue(this);
+      } else this.setValue(v, meta);
+    },
+    flush() {
+      const s = this.state;
+      const d = Number(this.value);
+      if (Number.isFinite(d)) {
+        const a = ((d % 360) + 360) % 360;
+        s.needle.setAttribute('transform', 'rotate(' + a.toFixed(1) + ' 50 50)');
+        const names = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+        s.dir.textContent = this.props.cardinal ? names[Math.round(a / 22.5) % 16] + ' ' + Math.round(a) + '°' : Math.round(a) + '°';
+      } else s.dir.textContent = '–';
+      s.spd.textContent = s.speed !== undefined ? show(s.speed, 1) + ' ' + this.props.unit : '';
+    },
+  });
+
+  W('battery', {
+    title: 'Battery',
+    category: 'Display',
+    icon: ICON.battery,
+    size: { w: 2, h: 1 },
+    props: [
+      TXT('label', 'Label', 'Battery'),
+      NUM('min', 'Empty at', 0),
+      NUM('max', 'Full at', 100),
+      SEL('show', 'Show', ['percent', 'value'], 'percent'),
+      TXT('unit', 'Unit (for "value")', 'V'),
+      NUM('low', 'Low below (%)', 20),
+      source(),
+    ],
+    create(el) {
+      el.classList.add('vui-battery');
+      U.el('span', 'vui-batt-label', el).textContent = this.props.label;
+      const b = U.el('span', 'vui-batt', el);
+      this.state.fill = U.el('span', 'vui-batt-fill', b);
+      this.state.text = U.el('span', 'vui-batt-text', el);
+      this.def.value.call(this, this.design && this.value === undefined ? undefined : this.value);
+    },
+    value(v) {
+      const p = this.props;
+      const n = Number(v);
+      const ok = v !== undefined && Number.isFinite(n);
+      const lo = U.num(p.min, 0);
+      const hi = U.num(p.max, 100);
+      const pct = ok ? U.clamp(((n - lo) / (hi - lo || 1)) * 100, 0, 100) : this.design ? 70 : 0;
+      const s = this.state;
+      s.fill.style.width = pct.toFixed(0) + '%';
+      s.fill.classList.toggle('vui-batt-low', pct < U.num(p.low, 20));
+      s.text.textContent = !ok ? '–' : p.show === 'value' ? U.fmt(n, 2) + ' ' + p.unit : Math.round(pct) + ' %';
+    },
+  });
+
+  W('barchart', {
+    title: 'Bar chart',
+    category: 'Display',
+    icon: ICON.barchart,
+    size: { w: 6, h: 4 },
+    props: [
+      NUM('min', 'Minimum (empty: from the data)', 0),
+      NUM('max', 'Maximum (empty: from the data)', ''),
+      TXT('unit', 'Unit', 'kWh'),
+      NUM('decimals', 'Decimals', 1),
+      SEL('orientation', 'Bars', ['vertical', 'horizontal'], 'vertical'),
+      BOOL('values', 'Show the values', true),
+      SERIES([
+        { label: 'Heating', color: '#f2495c', source: null },
+        { label: 'Water', color: '#5794f2', source: null },
+        { label: 'Car', color: '#73bf69', source: null },
+        { label: 'Other', color: '#b877d9', source: null },
+      ]),
+    ],
+    create(el) {
+      el.classList.add('vui-barchart', 'vui-barchart-' + this.props.orientation);
+      this.state.vals = this.state.vals || [];
+      if (this.design) this.state.vals = (this.props.series || []).map((x, i) => [12.5, 7.2, 9.8, 3.1, 5.5, 8][i % 6]);
+      this.state.box = el;
+      this.def.flush.call(this);
+    },
+    start() {
+      bindSeries(this, (i, v) => {
+        this.state.vals[i] = Number(v);
+        this.value = v;
+        this.app.queue(this);
+      });
+    },
+    flush() {
+      const p = this.props;
+      const list = p.series || [];
+      const vals = list.map((x, i) => this.state.vals[i]);
+      const fin = vals.filter(Number.isFinite);
+      const lo = p.min === '' || p.min == null ? Math.min(0, ...fin) : U.num(p.min, 0);
+      const hi = p.max === '' || p.max == null ? Math.max(lo + 1, ...fin) : U.num(p.max, 100);
+      const dec = U.int(p.decimals, 1);
+      let h = '';
+      list.forEach((sr, i) => {
+        const v = vals[i];
+        const f = Number.isFinite(v) ? U.clamp((v - lo) / (hi - lo || 1), 0, 1) : 0;
+        h +=
+          '<div class="vui-bc-item"><div class="vui-bc-slot"><div class="vui-bc-bar" style="--f:' + f.toFixed(3) +
+          ';background:' + U.esc(sr.color || 'var(--vui-primary)') + '"></div>' +
+          (p.values ? '<span class="vui-bc-val">' + (Number.isFinite(v) ? U.esc(U.fmt(v, dec)) : '–') + '</span>' : '') +
+          '</div><div class="vui-bc-label">' + U.esc(sr.label || '') + '</div></div>';
+      });
+      if (p.unit) h += '<div class="vui-bc-unit">' + U.esc(p.unit) + '</div>';
+      this.state.box.innerHTML = h;
+    },
+  });
+
+  W('webview', {
+    title: 'Web view / camera',
+    category: 'Display',
+    icon: ICON.webview,
+    size: { w: 6, h: 5 },
+    props: [
+      SEL('kind', 'Shows', ['image', 'page'], 'image'),
+      TXT('url', 'Address', ''),
+      NUM('refresh', 'Reload the image every (s, 0: never)', 5),
+      SEL('fit', 'Image fit', ['contain', 'cover', 'fill'], 'contain'),
+      source('source', 'Data that sets the address (optional)'),
+    ],
+    create(el) {
+      const p = this.props;
+      el.classList.add('vui-webview');
+      if (!p.url) {
+        U.el('div', 'vui-webview-empty', el).textContent = this.design ? 'Set the address of a camera image (JPEG, MJPEG) or a web page' : '';
+        return;
+      }
+      if (p.kind === 'page') {
+        const f = U.el('iframe', 'vui-webview-frame', el);
+        f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+        f.setAttribute('referrerpolicy', 'no-referrer');
+        f.src = this.value && typeof this.value === 'string' ? this.value : p.url;
+        if (this.design) f.style.pointerEvents = 'none';
+        this.state.frame = f;
+        return;
+      }
+      const img = (this.state.img = U.el('img', 'vui-webview-img', el));
+      img.alt = '';
+      img.style.objectFit = p.fit;
+      this.def.load.call(this);
+      const r = U.num(p.refresh, 0);
+      if (r > 0 && !this.design) this.every(r * 1000, () => this.def.load.call(this));
+    },
+    load() {
+      const base = this.value && typeof this.value === 'string' ? this.value : this.props.url;
+      if (!this.state.img || !base) return;
+      // A new query string makes the browser fetch the image again
+      const refresh = U.num(this.props.refresh, 0) > 0;
+      this.state.img.src = refresh ? base + (base.includes('?') ? '&' : '?') + '_t=' + Date.now() : base;
+    },
+    value() {
+      if (this.state.frame && this.value) this.state.frame.src = this.value;
+      else this.def.load.call(this);
+    },
+  });
+
+  // ---- controls
+
+  W('select', {
+    title: 'Drop-down',
+    category: 'Controls',
+    icon: ICON.select,
+    size: { w: 3, h: 1 },
+    defaultEvent: 'change',
+    outputs: ['value'],
+    props: [
+      TXT('label', 'Label', 'Scene'),
+      AREA('options', 'Choices', 'Off:0\nEvening:1\nMovie:2\nNight:3', 'General', 'One label:value per line'),
+      TXT('initial', 'Selected at start (value)', ''),
+      sendEvt('send', 'Event on change (data can use value)', control(28, 'value, 0, 0')),
+      source('source', 'Data that selects a choice'),
+    ],
+    events: ['change'],
+    create(el) {
+      const p = this.props;
+      el.classList.add('vui-select-wrap');
+      U.el('span', 'vui-select-label', el).textContent = p.label;
+      const s = (this.state.s = U.el('select', 'vui-select', el));
+      s.disabled = p.enabled === false;
+      for (const o of U.options(p.options)) {
+        const opt = U.el('option', '', s);
+        opt.value = o.value;
+        opt.textContent = o.label;
+      }
+      if (this.value === undefined && p.initial !== '') this.value = p.initial;
+      this.def.value.call(this, this.value);
+      s.onchange = () => {
+        if (this.design) return;
+        const v = Number.isFinite(Number(s.value)) && s.value !== '' ? Number(s.value) : s.value;
+        this.setValue(v, { user: true });
+        this.sendTemplate('send', { value: v });
+        this.fire('change', { value: v });
+      };
+    },
+    value(v) {
+      if (v === undefined) {
+        this.state.s.selectedIndex = -1;
+        return;
+      }
+      this.state.s.value = String(v);
+    },
+  });
+
+  W('stepper', {
+    title: 'Stepper',
+    category: 'Controls',
+    icon: ICON.stepper,
+    size: { w: 3, h: 1 },
+    defaultEvent: 'change',
+    outputs: ['value'],
+    props: [
+      TXT('label', 'Label', 'Level'),
+      NUM('min', 'Minimum', 0),
+      NUM('max', 'Maximum', 100),
+      NUM('step', 'Step', 5),
+      NUM('initial', 'Value at start', 50),
+      NUM('decimals', 'Decimals', 0),
+      TXT('unit', 'Unit', '%'),
+      NUM('delay', 'Send after the last press (ms)', 400),
+      sendEvt('send', 'Event on change (data can use value)', control(22, 'value, 0, 0')),
+      source('source', 'Data that sets the value'),
+    ],
+    events: ['change'],
+    create(el) {
+      const p = this.props;
+      el.classList.add('vui-stepper');
+      U.el('span', 'vui-stepper-label', el).textContent = p.label;
+      const box = U.el('span', 'vui-stepper-box', el);
+      const minus = U.el('button', 'vui-stepper-btn', box);
+      minus.type = 'button';
+      minus.textContent = '−';
+      this.state.v = U.el('span', 'vui-stepper-val', box);
+      const plus = U.el('button', 'vui-stepper-btn', box);
+      plus.type = 'button';
+      plus.textContent = '+';
+      minus.disabled = plus.disabled = p.enabled === false;
+      if (this.value === undefined) this.value = U.num(p.initial, 0);
+      this.def.value.call(this, this.value);
+      const step = (dir) => {
+        if (this.design) return;
+        const lo = U.num(p.min, 0);
+        const hi = U.num(p.max, 100);
+        const st = Math.abs(U.num(p.step, 1)) || 1;
+        const v = U.clamp(Math.round((U.num(this.value, lo) + dir * st) / st) * st, lo, hi);
+        this.setValue(Number(v.toFixed(6)), { user: true });
+        clearTimeout(this.state.t);
+        this.state.t = setTimeout(() => {
+          this.sendTemplate('send', { value: this.value });
+          this.fire('change', { value: this.value });
+        }, Math.max(0, U.int(p.delay, 400)));
+      };
+      minus.onclick = () => step(-1);
+      plus.onclick = () => step(1);
+    },
+    value(v) {
+      this.state.v.textContent = show(v, U.int(this.props.decimals, 0)) + (this.props.unit ? ' ' + this.props.unit : '');
+    },
+    destroy() {
+      clearTimeout(this.state.t);
+    },
+  });
+
+  W('knob', {
+    title: 'Knob',
+    category: 'Controls',
+    icon: ICON.knob,
+    size: { w: 3, h: 3 },
+    defaultEvent: 'change',
+    outputs: ['value'],
+    props: [
+      TXT('label', 'Label', 'Volume'),
+      NUM('min', 'Minimum', 0),
+      NUM('max', 'Maximum', 100),
+      NUM('step', 'Step', 1),
+      NUM('initial', 'Value at start', 30),
+      TXT('unit', 'Unit', ''),
+      COL('knobColor', 'Colour', ''),
+      sendEvt('send', 'Event when released (data can use value)', control(22, 'value, 0, 0')),
+      source('source', 'Data that sets the knob'),
+    ],
+    events: ['change', 'input'],
+    create(el) {
+      const p = this.props;
+      const s = this.state;
+      el.classList.add('vui-knob');
+      if (p.knobColor) el.style.setProperty('--vui-knob', p.knobColor);
+      // A 270° arc, from 135° (lower left) clockwise to 45° (lower right)
+      el.innerHTML =
+        '<svg viewBox="0 0 100 100" class="vui-knob-svg"><path class="vui-knob-track" d="' + arc(0, 1) + '" pathLength="1000"/>' +
+        '<path class="vui-knob-arc" d="' + arc(0, 1) + '" pathLength="1000" stroke-dasharray="0 1001"/>' +
+        '<circle cx="50" cy="50" r="27" class="vui-knob-cap"/><line x1="50" y1="27" x2="50" y2="35" class="vui-knob-mark"/>' +
+        '<text x="50" y="54" class="vui-knob-val"></text></svg><div class="vui-knob-label"></div>';
+      el.querySelector('.vui-knob-label').textContent = p.label;
+      s.arc = el.querySelector('.vui-knob-arc');
+      s.mark = el.querySelector('.vui-knob-mark');
+      s.val = el.querySelector('.vui-knob-val');
+      if (this.value === undefined) this.value = U.num(p.initial, 0);
+      this.def.value.call(this, this.value);
+      const svgEl = el.querySelector('svg');
+      if (this.design || p.enabled === false) return;
+      const lo = U.num(p.min, 0);
+      const hi = U.num(p.max, 100);
+      const st = Math.abs(U.num(p.step, 1)) || 1;
+      const fromPointer = (e) => {
+        const r = svgEl.getBoundingClientRect();
+        let a = (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI; // 0 = right
+        a = (a - 135 + 360) % 360; // 0 at the start of the arc
+        if (a > 270) a = a > 315 ? 0 : 270;
+        const v = lo + (a / 270) * (hi - lo);
+        return U.clamp(Math.round(v / st) * st, lo, hi);
+      };
+      let drag = false;
+      svgEl.onpointerdown = (e) => {
+        drag = true;
+        svgEl.setPointerCapture(e.pointerId);
+        move(e);
+      };
+      const move = (e) => {
+        if (!drag) return;
+        const v = Number(fromPointer(e).toFixed(6));
+        if (v === this.value) return;
+        this.setValue(v, { user: true });
+        this.fire('input', { value: v });
+      };
+      svgEl.onpointermove = move;
+      svgEl.onpointerup = svgEl.onpointercancel = () => {
+        if (!drag) return;
+        drag = false;
+        this.sendTemplate('send', { value: this.value });
+        this.fire('change', { value: this.value });
+      };
+    },
+    value(v) {
+      const p = this.props;
+      const lo = U.num(p.min, 0);
+      const hi = U.num(p.max, 100);
+      const f = U.clamp((U.num(v, lo) - lo) / (hi - lo || 1), 0, 1);
+      const s = this.state;
+      s.arc.setAttribute('stroke-dasharray', (f * 1000).toFixed(1) + ' 1001');
+      s.mark.setAttribute('transform', 'rotate(' + (-135 + f * 270).toFixed(1) + ' 50 50)');
+      s.val.textContent = show(v, 0) + (p.unit ? ' ' + p.unit : '');
+    },
+  });
+
+  // The knob's 270° arc as an SVG path, from fraction f0 to f1
+  function arc(f0, f1) {
+    const pt = (f) => {
+      const a = ((135 + f * 270) * Math.PI) / 180;
+      return (50 + 40 * Math.cos(a)).toFixed(2) + ' ' + (50 + 40 * Math.sin(a)).toFixed(2);
+    };
+    return 'M' + pt(f0) + ' A40 40 0 ' + ((f1 - f0) * 270 > 180 ? 1 : 0) + ' 1 ' + pt(f1);
+  }
+
+  W('colorpicker', {
+    title: 'Colour picker',
+    category: 'Controls',
+    icon: ICON.colorpicker,
+    size: { w: 3, h: 1 },
+    defaultEvent: 'change',
+    outputs: ['value', 'r', 'g', 'b'],
+    props: [
+      TXT('label', 'Label', 'Lamp colour'),
+      COL('initial', 'Colour at start', '#ffb347'),
+      AREA('swatches', 'Quick colours', '#ffffff\n#ffb347\n#ff4d4d\n#4dff88\n#4d94ff', 'General', 'One colour per line; empty for none'),
+      sendEvt('send', 'Event on change (data can use r, g, b and value)', null),
+      source('source', 'Data that sets the colour (#rrggbb or [r, g, b])'),
+    ],
+    events: ['change'],
+    create(el) {
+      const p = this.props;
+      el.classList.add('vui-colorpick');
+      U.el('span', 'vui-cp-label', el).textContent = p.label;
+      const row = U.el('span', 'vui-cp-row', el);
+      for (const c of String(p.swatches || '').split('\n').map((x) => x.trim()).filter(Boolean)) {
+        const b = U.el('button', 'vui-cp-swatch', row);
+        b.type = 'button';
+        b.style.background = c;
+        b.title = c;
+        b.onclick = () => this.def.pick.call(this, c);
+      }
+      const inp = (this.state.inp = U.el('input', 'vui-cp-input', row));
+      inp.type = 'color';
+      inp.disabled = p.enabled === false;
+      if (this.value === undefined) this.value = p.initial || '#ffffff';
+      this.def.value.call(this, this.value);
+      inp.onchange = () => this.def.pick.call(this, inp.value);
+    },
+    pick(c) {
+      if (this.design || this.props.enabled === false) return;
+      const rgb = hexRgb(c);
+      this.setValue(c, { user: true });
+      this.output('r', rgb[0]);
+      this.output('g', rgb[1]);
+      this.output('b', rgb[2]);
+      this.sendTemplate('send', { value: c, r: rgb[0], g: rgb[1], b: rgb[2] });
+      this.fire('change', { value: c, r: rgb[0], g: rgb[1], b: rgb[2] });
+    },
+    value(v) {
+      const hex = Array.isArray(v) ? '#' + v.slice(0, 3).map((x) => (Number(x) & 255).toString(16).padStart(2, '0')).join('') : String(v || '');
+      if (/^#[0-9a-f]{6}$/i.test(hex)) this.state.inp.value = hex;
+    },
+  });
+
+  const hexRgb = (c) => {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(c || '').trim());
+    return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0];
+  };
+
+  W('keypad', {
+    title: 'Keypad',
+    category: 'Controls',
+    icon: ICON.keypad,
+    size: { w: 3, h: 5 },
+    defaultEvent: 'submit',
+    outputs: ['value'],
+    props: [
+      TXT('label', 'Label', 'Alarm code'),
+      NUM('length', 'Digits (0: any number, ends with OK)', 4),
+      BOOL('mask', 'Hide the digits', true),
+      sendEvt('send', 'Event when the code is entered (data can use code and digits)', null),
+    ],
+    events: ['submit', 'key'],
+    create(el) {
+      const p = this.props;
+      const s = this.state;
+      s.code = '';
+      el.classList.add('vui-keypad');
+      U.el('div', 'vui-kp-label', el).textContent = p.label;
+      s.disp = U.el('div', 'vui-kp-display', el);
+      const grid = U.el('div', 'vui-kp-grid', el);
+      for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK']) {
+        const b = U.el('button', 'vui-kp-key' + (k === 'C' || k === 'OK' ? ' vui-kp-fn' : ''), grid);
+        b.type = 'button';
+        b.textContent = k === 'C' ? '⌫' : k;
+        b.disabled = p.enabled === false;
+        b.onclick = () => this.def.key.call(this, k);
+      }
+      this.def.show.call(this);
+    },
+    key(k) {
+      if (this.design) return;
+      const s = this.state;
+      const n = U.int(this.props.length, 4);
+      if (k === 'C') s.code = s.code.slice(0, -1);
+      else if (k === 'OK') return this.def.submit.call(this);
+      else if (s.code.length < (n > 0 ? n : 16)) s.code += k;
+      this.fire('key', { value: k });
+      this.def.show.call(this);
+      if (n > 0 && s.code.length === n) this.def.submit.call(this);
+    },
+    submit() {
+      const s = this.state;
+      if (!s.code) return;
+      const code = s.code;
+      s.code = '';
+      this.def.show.call(this);
+      this.setValue(code, { user: true });
+      this.sendTemplate('send', { code, value: code, digits: Array.from(code).map(Number) });
+      this.fire('submit', { value: code });
+    },
+    show() {
+      const s = this.state;
+      const n = U.int(this.props.length, 4);
+      const shown = this.props.mask ? '●'.repeat(s.code.length) : s.code;
+      s.disp.textContent = n > 0 ? shown + '○'.repeat(Math.max(0, n - s.code.length)) : shown || ' ';
+    },
+  });
+
+  W('thermostat', {
+    title: 'Thermostat',
+    category: 'Controls',
+    icon: ICON.thermostat,
+    size: { w: 3, h: 3 },
+    defaultEvent: 'change',
+    outputs: ['value', 'setpoint'],
+    props: [
+      TXT('label', 'Label', 'Living room'),
+      TXT('unit', 'Unit', '°C'),
+      NUM('min', 'Lowest set point', 5),
+      NUM('max', 'Highest set point', 30),
+      NUM('step', 'Step', 0.5),
+      NUM('initial', 'Set point at start', 21),
+      NUM('delay', 'Send after the last press (ms)', 800),
+      // CLASS1.SETVALUEZONE, temperature: index, zone, subzone, then the value
+      // as a normalized integer in °C (unit 1) with one decimal
+      sendEvt('send', 'Event for a new set point (data can use value)', {
+        conn: '', vscpClass: 85, vscpType: 6, guid: '', data: '[0, 0, 0, ...meas(value, 1, 0, 1)]',
+      }),
+      source('source', 'Current temperature'),
+      source('setSource', 'Set point from the device (optional)'),
+    ],
+    events: ['change'],
+    create(el) {
+      const p = this.props;
+      const s = this.state;
+      el.classList.add('vui-thermo');
+      U.el('div', 'vui-thermo-label', el).textContent = p.label;
+      s.cur = U.el('div', 'vui-thermo-cur', el);
+      const row = U.el('div', 'vui-thermo-row', el);
+      const minus = U.el('button', 'vui-stepper-btn', row);
+      minus.type = 'button';
+      minus.textContent = '−';
+      const mid = U.el('div', 'vui-thermo-set', row);
+      U.el('span', 'vui-thermo-set-label', mid).textContent = 'Set';
+      s.set = U.el('span', 'vui-thermo-set-val', mid);
+      const plus = U.el('button', 'vui-stepper-btn', row);
+      plus.type = 'button';
+      plus.textContent = '+';
+      minus.disabled = plus.disabled = p.enabled === false;
+      if (s.setpoint === undefined) s.setpoint = U.num(p.initial, 21);
+      this.def.flush.call(this);
+      const step = (dir) => {
+        if (this.design) return;
+        const st = Math.abs(U.num(p.step, 0.5)) || 0.5;
+        s.setpoint = U.clamp(Math.round((s.setpoint + dir * st) / st) * st, U.num(p.min, 5), U.num(p.max, 30));
+        s.setpoint = Number(s.setpoint.toFixed(4));
+        this.output('setpoint', s.setpoint);
+        this.app.queue(this);
+        clearTimeout(s.t);
+        s.t = setTimeout(() => {
+          this.sendTemplate('send', { value: s.setpoint });
+          this.fire('change', { value: s.setpoint });
+        }, Math.max(0, U.int(p.delay, 800)));
+      };
+      minus.onclick = () => step(-1);
+      plus.onclick = () => step(1);
+    },
+    getters: {
+      setpoint() {
+        return this.state.setpoint;
+      },
+    },
+    setters: {
+      setpoint(v) {
+        this.state.setpoint = U.num(v, this.state.setpoint);
+        this.app.queue(this);
+      },
+    },
+    input(v, meta) {
+      if (meta.source === 'setSource') {
+        const n = Number(v);
+        if (Number.isFinite(n)) this.state.setpoint = n;
+        this.output('setpoint', this.state.setpoint);
+        this.app.queue(this);
+      } else this.setValue(v, meta);
+    },
+    flush() {
+      const s = this.state;
+      const u = this.props.unit;
+      s.cur.textContent = show(this.value, 1) + (this.value !== undefined ? ' ' + u : '');
+      s.set.textContent = U.fmt(s.setpoint, 1) + ' ' + u;
+      const n = Number(this.value);
+      this.el.classList.toggle('vui-thermo-heat', Number.isFinite(n) && n < s.setpoint - 0.25);
+      this.el.classList.toggle('vui-thermo-cool', Number.isFinite(n) && n > s.setpoint + 0.25);
+    },
+    destroy() {
+      clearTimeout(this.state.t);
+    },
+  });
+
+  // ---- logic
+
+  // A number from a value (true/false, on/off and numbers in text count)
+  const toNum = (v) => (v === true || v === 'on' ? 1 : v === false || v === 'off' ? 0 : Number(v));
+
+  W('compare', {
+    title: 'Compare',
+    category: 'Logic',
+    icon: ICON.compare,
+    visual: false,
+    outputs: ['result', 'value'],
+    props: [
+      SEL('op', 'Is the value', ['>', '>=', '<', '<=', '==', '!=', 'between', 'outside'], '>'),
+      NUM('a', 'than / from', 25),
+      NUM('b', 'and (for between, outside)', 30),
+      sendEvt('sendTrue', 'Event when it becomes true', null),
+      sendEvt('sendFalse', 'Event when it becomes false', null),
+      source(),
+    ],
+    events: ['true', 'false', 'change'],
+    defaultEvent: 'change',
+    input(v) {
+      const n = toNum(v);
+      if (!Number.isFinite(n)) return;
+      const p = this.props;
+      const a = U.num(p.a, 0);
+      const b = U.num(p.b, 0);
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      const r = {
+        '>': n > a,
+        '>=': n >= a,
+        '<': n < a,
+        '<=': n <= a,
+        '==': n === a,
+        '!=': n !== a,
+        between: n >= lo && n <= hi,
+        outside: n < lo || n > hi,
+      }[p.op]
+        ? 1
+        : 0;
+      this.output('value', n);
+      if (r === this.state.r) return;
+      this.state.r = r;
+      this.value = r;
+      this.output('result', r);
+      this.sendTemplate(r ? 'sendTrue' : 'sendFalse', { value: n });
+      this.fire(r ? 'true' : 'false', { value: n });
+      this.fire('change', { value: r });
+    },
+  });
+
+  W('filter', {
+    title: 'Filter',
+    category: 'Logic',
+    icon: ICON.filter,
+    visual: false,
+    outputs: ['value'],
+    props: [
+      SEL('kind', 'Filter', ['moving average', 'median', 'exponential', 'deadband'], 'moving average'),
+      NUM('n', 'Samples (average, median)', 10),
+      NUM('alpha', 'Weight of a new value (exponential, 0–1)', 0.2),
+      NUM('band', 'Pass only changes larger than (deadband)', 0.5),
+      source(),
+    ],
+    events: ['change'],
+    actions: {
+      reset() {
+        this.state.list = [];
+        this.state.ema = undefined;
+        this.state.last = undefined;
+      },
+    },
+    input(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return;
+      const p = this.props;
+      const s = this.state;
+      let r;
+      if (p.kind === 'exponential') {
+        const a = U.clamp(U.num(p.alpha, 0.2), 0, 1);
+        s.ema = s.ema === undefined ? n : s.ema + a * (n - s.ema);
+        r = s.ema;
+      } else if (p.kind === 'deadband') {
+        if (s.last !== undefined && Math.abs(n - s.last) <= Math.abs(U.num(p.band, 0))) return;
+        r = s.last = n;
+      } else {
+        (s.list = s.list || []).push(n);
+        while (s.list.length > Math.max(1, U.int(p.n, 10))) s.list.shift();
+        if (p.kind === 'median') {
+          const a = s.list.slice().sort((x, y) => x - y);
+          const m = a.length >> 1;
+          r = a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+        } else r = s.list.reduce((x, y) => x + y, 0) / s.list.length;
+      }
+      this.value = r;
+      this.output('value', r);
+      this.fire('change', { value: r });
+    },
+  });
+
+  W('rate', {
+    title: 'Rate of change',
+    category: 'Logic',
+    icon: ICON.rate,
+    visual: false,
+    outputs: ['rate'],
+    props: [SEL('per', 'Change per', ['second', 'minute', 'hour'], 'minute'), NUM('min', 'Shortest time between values (s)', 1), source()],
+    events: ['change'],
+    input(v, meta) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return;
+      const s = this.state;
+      const t = (meta && meta.time) || Date.now();
+      if (s.t !== undefined) {
+        const dt = (t - s.t) / 1000;
+        if (dt < Math.max(0.001, U.num(this.props.min, 1))) return;
+        const per = { second: 1, minute: 60, hour: 3600 }[this.props.per] || 60;
+        const r = ((n - s.v) / dt) * per;
+        this.value = r;
+        this.output('rate', r);
+        this.fire('change', { value: r });
+      }
+      s.t = t;
+      s.v = n;
+    },
+  });
+
+  W('integrate', {
+    title: 'Integrator',
+    category: 'Logic',
+    icon: ICON.integrate,
+    visual: false,
+    outputs: ['total'],
+    props: [
+      SEL('per', 'The value is per', ['hour', 'minute', 'second'], 'hour'),
+      NUM('scale', 'Multiply the total by', 0.001),
+      BOOL('persist', 'Remember the total in the browser', true),
+      NUM('maxGap', 'Ignore gaps longer than (s)', 600),
+      source(),
+    ],
+    events: ['change'],
+    actions: {
+      reset() {
+        this.state.total = 0;
+        this.def.publish.call(this);
+      },
+    },
+    ready() {
+      this.state.total = this.props.persist ? U.num(this.app.ui.store.get('int:' + this.name, 0), 0) : 0;
+      this.output('total', this.state.total * U.num(this.props.scale, 1));
+    },
+    input(v, meta) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return;
+      const s = this.state;
+      const t = (meta && meta.time) || Date.now();
+      if (s.t !== undefined) {
+        const dt = (t - s.t) / 1000;
+        // Trapezoid between the last two values
+        if (dt > 0 && dt <= U.num(this.props.maxGap, 600)) {
+          const per = { second: 1, minute: 60, hour: 3600 }[this.props.per] || 3600;
+          s.total = (s.total || 0) + (((s.v + n) / 2) * dt) / per;
+          this.def.publish.call(this);
+        }
+      }
+      s.t = t;
+      s.v = n;
+    },
+    publish() {
+      const r = (this.state.total || 0) * U.num(this.props.scale, 1);
+      if (this.props.persist) this.app.ui.store.set('int:' + this.name, this.state.total || 0);
+      this.value = r;
+      this.output('total', r);
+      this.fire('change', { value: r });
+    },
+  });
+
+  W('watchdog', {
+    title: 'Watchdog',
+    category: 'Logic',
+    icon: ICON.watchdog,
+    visual: false,
+    outputs: ['alive', 'age'],
+    props: [
+      NUM('timeout', 'Alarm when no data for (s)', 120),
+      sendEvt('sendLost', 'Event when the data stops', null),
+      sendEvt('sendBack', 'Event when the data comes back', null),
+      source(),
+    ],
+    events: ['timeout', 'back'],
+    defaultEvent: 'timeout',
+    ready() {
+      this.state.last = Date.now();
+      this.state.alive = 1;
+      this.output('alive', 1);
+      this.timers.push(
+        setInterval(() => {
+          const age = (Date.now() - this.state.last) / 1000;
+          this.output('age', Math.round(age));
+          if (this.state.alive && age > Math.max(1, U.num(this.props.timeout, 120))) {
+            this.state.alive = 0;
+            this.value = 0;
+            this.output('alive', 0);
+            this.sendTemplate('sendLost', { value: Math.round(age) });
+            this.fire('timeout', { value: Math.round(age) });
+          }
+        }, 1000)
+      );
+    },
+    input() {
+      this.state.last = Date.now();
+      this.output('age', 0);
+      if (!this.state.alive) {
+        this.state.alive = 1;
+        this.value = 1;
+        this.output('alive', 1);
+        this.sendTemplate('sendBack', { value: 1 });
+        this.fire('back', { value: 1 });
+      }
+    },
+  });
+
+  W('counter', {
+    title: 'Counter',
+    category: 'Logic',
+    icon: ICON.counter,
+    visual: false,
+    outputs: ['count'],
+    props: [
+      SEL('count', 'Count', ['every event', 'rising edges (0 → not 0)', 'value as an amount'], 'every event'),
+      NUM('start', 'Start at', 0),
+      BOOL('persist', 'Remember the count in the browser', false),
+      source(),
+    ],
+    events: ['change'],
+    actions: {
+      reset() {
+        this.def.set.call(this, U.num(this.props.start, 0));
+      },
+      increment(n) {
+        this.def.set.call(this, (this.state.n || 0) + U.num(n, 1));
+      },
+    },
+    ready() {
+      const st = U.num(this.props.start, 0);
+      this.state.n = this.props.persist ? U.num(this.app.ui.store.get('cnt:' + this.name, st), st) : st;
+      this.output('count', this.state.n);
+    },
+    input(v) {
+      const p = this.props.count;
+      const n = toNum(v);
+      if (p.startsWith('rising')) {
+        const on = Number.isFinite(n) ? n !== 0 : !!v;
+        const was = this.state.on;
+        this.state.on = on;
+        if (!on || was) return;
+        this.def.set.call(this, (this.state.n || 0) + 1);
+      } else if (p.startsWith('value')) {
+        if (Number.isFinite(n)) this.def.set.call(this, (this.state.n || 0) + n);
+      } else this.def.set.call(this, (this.state.n || 0) + 1);
+    },
+    set(n) {
+      this.state.n = n;
+      if (this.props.persist) this.app.ui.store.set('cnt:' + this.name, n);
+      this.value = n;
+      this.output('count', n);
+      this.fire('change', { value: n });
+    },
+  });
+
+  W('gate', {
+    title: 'Logic gate',
+    category: 'Logic',
+    icon: ICON.gate,
+    visual: false,
+    outputs: ['result'],
+    props: [
+      SEL('op', 'Gate', ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'NOT (input A)'], 'AND'),
+      sendEvt('sendTrue', 'Event when it becomes true', null),
+      sendEvt('sendFalse', 'Event when it becomes false', null),
+      source('source', 'Input A'),
+      source('sourceB', 'Input B'),
+      source('sourceC', 'Input C (optional)'),
+      source('sourceD', 'Input D (optional)'),
+    ],
+    events: ['true', 'false', 'change'],
+    defaultEvent: 'change',
+    input(v, meta) {
+      const s = (this.state.in = this.state.in || {});
+      const n = toNum(v);
+      s[meta.source || 'source'] = Number.isFinite(n) ? n !== 0 : !!v;
+      const used = ['source', 'sourceB', 'sourceC', 'sourceD'].filter((k) => this.props[k] && this.props[k].mode && this.props[k].mode !== 'none');
+      const ins = used.map((k) => !!s[k]);
+      const a = !!s.source;
+      const r = {
+        AND: ins.every(Boolean),
+        OR: ins.some(Boolean),
+        XOR: ins.filter(Boolean).length % 2 === 1,
+        NAND: !ins.every(Boolean),
+        NOR: !ins.some(Boolean),
+        'NOT (input A)': !a,
+      }[this.props.op]
+        ? 1
+        : 0;
+      if (r === this.state.r) return;
+      this.state.r = r;
+      this.value = r;
+      this.output('result', r);
+      this.sendTemplate(r ? 'sendTrue' : 'sendFalse', { value: r });
+      this.fire(r ? 'true' : 'false', { value: r });
+      this.fire('change', { value: r });
+    },
+  });
+
+  W('schedule', {
+    title: 'Schedule',
+    category: 'Logic',
+    icon: ICON.schedule,
+    visual: false,
+    outputs: ['value'],
+    props: [
+      AREA('times', 'Times', '07:00 1\n22:30 0', 'General', 'One "HH:MM value" per line; the value is sent with the event'),
+      TXT('days', 'Days (1 = Monday ... 7 = Sunday)', '1,2,3,4,5,6,7'),
+      sendEvt('send', 'Event at each time (data can use value)', control(5, '0, 0, 0')),
+    ],
+    events: ['time'],
+    defaultEvent: 'time',
+    ready() {
+      this.state.done = '';
+      this.timers.push(setInterval(() => this.def.check.call(this), 15000));
+      this.def.check.call(this);
+    },
+    check() {
+      const now = new Date();
+      const day = ((now.getDay() + 6) % 7) + 1; // 1 = Monday
+      const days = String(this.props.days || '')
+        .split(/[ ,]+/)
+        .map(Number)
+        .filter(Boolean);
+      if (days.length && !days.includes(day)) return;
+      const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      for (const line of String(this.props.times || '').split('\n')) {
+        const m = /^\s*(\d{1,2}):(\d{2})\s*(.*)$/.exec(line);
+        if (!m) continue;
+        const at = m[1].padStart(2, '0') + ':' + m[2];
+        const key = now.toDateString() + ' ' + at;
+        if (at !== hm || this.state.done.includes(key)) continue;
+        this.state.done = key; // the last time that fired
+        const raw = m[3].trim();
+        const v = raw === '' ? 1 : Number.isFinite(Number(raw)) ? Number(raw) : raw;
+        this.value = v;
+        this.output('value', v);
+        this.sendTemplate('send', { value: v });
+        this.fire('time', { value: v, time: at });
+      }
+    },
+  });
 })(typeof window !== 'undefined' ? window : globalThis);

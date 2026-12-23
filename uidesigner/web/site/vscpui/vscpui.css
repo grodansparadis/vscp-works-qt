@@ -968,3 +968,634 @@ body {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------------
+   More widgets
+   (the card content is a flex column; these lay out in a row)
+   ------------------------------------------------------------------------ */
+.vui-content.vui-divider,
+.vui-content.vui-statetext,
+.vui-content.vui-battery,
+.vui-content.vui-select-wrap,
+.vui-content.vui-stepper,
+.vui-content.vui-colorpick,
+.vui-content.vui-barchart-vertical {
+  flex-direction: row;
+}
+
+/* Divider */
+.vui-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  color: var(--vui-muted);
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.vui-divider-line {
+  flex: 1;
+  height: 1px;
+  background: var(--vui-divider, var(--vui-border));
+}
+.vui-divider-left .vui-divider-line:first-child,
+.vui-divider-right .vui-divider-line:last-child {
+  flex: 0 0 12px;
+}
+
+/* Page link */
+.vui-navbtn {
+  justify-content: space-between;
+}
+.vui-navbtn-arrow {
+  font-size: 1.4em;
+  line-height: 1;
+}
+
+/* Value tile */
+.vui-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  overflow: hidden;
+}
+.vui-stat-spark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 55%;
+  pointer-events: none;
+}
+.vui-stat-spark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.vui-stat-top,
+.vui-stat-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.vui-stat-top {
+  justify-content: space-between;
+}
+.vui-stat-label {
+  color: var(--vui-muted);
+}
+.vui-stat-value {
+  font-size: 2.4em;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.vui-stat-unit {
+  color: var(--vui-muted);
+}
+.vui-stat-trend {
+  font-size: 0.8em;
+  color: var(--vui-muted);
+}
+.vui-stat-trend.vui-up {
+  color: #73bf69;
+}
+.vui-stat-trend.vui-down {
+  color: #f2495c;
+}
+.vui-stat-filled,
+.vui-stat-filled .vui-stat-label,
+.vui-stat-filled .vui-stat-unit,
+.vui-stat-filled .vui-stat-trend {
+  color: #fff;
+}
+
+/* Bar gauge */
+.vui-bargauge {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 6px;
+  height: 100%;
+}
+.vui-bg-row {
+  display: grid;
+  grid-template-columns: minmax(60px, 30%) 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.vui-bg-label {
+  color: var(--vui-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vui-bg-track {
+  position: relative;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--vui-track);
+  overflow: hidden;
+}
+.vui-bg-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--vui-bg-color);
+  transition: width 0.3s ease;
+}
+.vui-bargauge-gradient .vui-bg-bar {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--vui-bg-color) 35%, transparent), var(--vui-bg-color));
+}
+.vui-bargauge-segments .vui-bg-bar {
+  background: repeating-linear-gradient(90deg, var(--vui-bg-color) 0 8px, transparent 8px 10px);
+}
+.vui-bg-val {
+  min-width: 4em;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Value table */
+.vui-vtable {
+  width: 100%;
+  border-collapse: collapse;
+}
+.vui-vtable td {
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--vui-border);
+}
+.vui-vtable tr:last-child td {
+  border-bottom: 0;
+}
+.vui-vt-label {
+  color: var(--vui-muted);
+}
+.vui-vt-val {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.vui-vt-unit {
+  padding-left: 4px !important;
+  color: var(--vui-muted);
+  width: 1%;
+  white-space: nowrap;
+}
+.vui-vt-time {
+  text-align: right;
+  color: var(--vui-muted);
+  font-size: 0.8em;
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 10px !important;
+}
+
+/* State text */
+.vui-statetext {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+}
+.vui-st-badge {
+  padding: 3px 12px;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.vui-st-badge.vui-st-plain {
+  color: inherit;
+  background: var(--vui-track);
+}
+
+/* Compass */
+.vui-compass {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+}
+.vui-compass-svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.vui-compass-ring {
+  fill: none;
+  stroke: var(--vui-track);
+  stroke-width: 3;
+}
+.vui-compass-ticks line {
+  stroke: var(--vui-muted);
+  stroke-width: 1;
+}
+.vui-compass-svg text {
+  font-size: 9px;
+  text-anchor: middle;
+  fill: var(--vui-muted);
+}
+.vui-compass-svg .vui-compass-n {
+  fill: #f2495c;
+  font-weight: 700;
+}
+.vui-compass-needle {
+  transition: transform 0.6s ease;
+}
+.vui-compass-head {
+  fill: #f2495c;
+}
+.vui-compass-tail {
+  fill: var(--vui-muted);
+}
+.vui-compass-text {
+  display: flex;
+  gap: 10px;
+  font-weight: 600;
+}
+.vui-compass-speed {
+  color: var(--vui-muted);
+}
+.vui-compass-label {
+  color: var(--vui-muted);
+  font-size: 0.85em;
+}
+
+/* Battery */
+.vui-battery {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+.vui-batt-label {
+  flex: 1;
+  color: var(--vui-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vui-batt {
+  position: relative;
+  width: 38px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  padding: 2px;
+  opacity: 0.85;
+}
+.vui-batt::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  top: 4px;
+  width: 3px;
+  height: 6px;
+  border-radius: 0 2px 2px 0;
+  background: currentColor;
+}
+.vui-batt-fill {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: #73bf69;
+  transition: width 0.3s ease;
+}
+.vui-batt-fill.vui-batt-low {
+  background: #f2495c;
+}
+.vui-batt-text {
+  min-width: 3.5em;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bar chart */
+.vui-barchart {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  height: 100%;
+}
+.vui-barchart-vertical {
+  align-items: stretch;
+}
+.vui-barchart-vertical .vui-bc-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vui-barchart-vertical .vui-bc-slot {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+.vui-barchart-vertical .vui-bc-bar {
+  width: 70%;
+  height: calc(var(--f) * 100%);
+  border-radius: 3px 3px 0 0;
+  transition: height 0.3s ease;
+}
+.vui-barchart-vertical .vui-bc-val {
+  order: -1;
+  font-weight: 600;
+  font-size: 0.85em;
+  margin-bottom: 2px;
+}
+.vui-barchart-horizontal {
+  flex-direction: column;
+  justify-content: space-around;
+}
+.vui-barchart-horizontal .vui-bc-item {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+}
+.vui-barchart-horizontal .vui-bc-slot {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vui-barchart-horizontal .vui-bc-bar {
+  height: 16px;
+  width: calc(var(--f) * 85%);
+  border-radius: 0 3px 3px 0;
+  transition: width 0.3s ease;
+}
+.vui-barchart-horizontal .vui-bc-label {
+  width: 30%;
+}
+.vui-bc-label {
+  text-align: center;
+  color: var(--vui-muted);
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vui-bc-unit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--vui-muted);
+  font-size: 0.8em;
+}
+
+/* Web view / camera */
+.vui-webview {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: calc(var(--vui-radius) / 2);
+}
+.vui-webview-img,
+.vui-webview-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.vui-webview-empty {
+  color: var(--vui-muted);
+  text-align: center;
+  padding: 10px;
+}
+
+/* Drop-down */
+.vui-select-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+}
+.vui-select {
+  font: inherit;
+  color: inherit;
+  background: var(--vui-track);
+  border: 1px solid var(--vui-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  min-width: 40%;
+  max-width: 65%;
+}
+
+/* Stepper, and the thermostat's buttons */
+.vui-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+}
+.vui-stepper-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vui-stepper-btn {
+  font: inherit;
+  font-size: 1.2em;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  color: var(--vui-on-primary);
+  background: var(--vui-primary);
+}
+.vui-stepper-btn:active {
+  filter: brightness(0.85);
+}
+.vui-stepper-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.vui-stepper-val {
+  min-width: 4em;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Knob */
+.vui-knob {
+  --vui-knob: var(--vui-primary);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+}
+.vui-knob-svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.vui-knob-track,
+.vui-knob-arc {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.vui-knob-track {
+  stroke: var(--vui-track);
+}
+.vui-knob-arc {
+  stroke: var(--vui-knob);
+}
+.vui-knob-cap {
+  fill: var(--vui-surface);
+  stroke: var(--vui-border);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.3));
+}
+.vui-knob-mark {
+  stroke: var(--vui-knob);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.vui-knob-val {
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: currentColor;
+  font-variant-numeric: tabular-nums;
+}
+.vui-knob-label {
+  color: var(--vui-muted);
+  font-size: 0.9em;
+}
+
+/* Colour picker */
+.vui-colorpick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+}
+.vui-cp-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.vui-cp-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--vui-border);
+  cursor: pointer;
+  padding: 0;
+}
+.vui-cp-input {
+  width: 34px;
+  height: 28px;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* Keypad */
+.vui-keypad {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+}
+.vui-kp-label {
+  color: var(--vui-muted);
+  text-align: center;
+}
+.vui-kp-display {
+  text-align: center;
+  font-size: 1.4em;
+  letter-spacing: 0.3em;
+  min-height: 1.4em;
+}
+.vui-kp-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.vui-kp-key {
+  font: inherit;
+  font-size: 1.2em;
+  border-radius: 8px;
+  border: 1px solid var(--vui-border);
+  background: var(--vui-track);
+  color: inherit;
+  cursor: pointer;
+}
+.vui-kp-key:active {
+  background: var(--vui-primary);
+  color: var(--vui-on-primary);
+}
+.vui-kp-fn {
+  font-size: 1em;
+  font-weight: 600;
+}
+
+/* Thermostat */
+.vui-thermo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+}
+.vui-thermo-label {
+  color: var(--vui-muted);
+}
+.vui-thermo-cur {
+  font-size: 2.4em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.vui-thermo-heat .vui-thermo-cur {
+  color: #ff9830;
+}
+.vui-thermo-cool .vui-thermo-cur {
+  color: #5794f2;
+}
+.vui-thermo-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.vui-thermo-set {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 5em;
+}
+.vui-thermo-set-label {
+  font-size: 0.75em;
+  color: var(--vui-muted);
+  text-transform: uppercase;
+}
+.vui-thermo-set-val {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- UI designer: 24 more widgets. Layout: divider, page link. Display: value tile (value, trend and sparkline), bar gauge, value table, state text, compass, battery, bar chart, web view/camera. Controls: drop-down, stepper, knob, colour picker, keypad, thermostat (sends CLASS1.SETVALUEZONE). Logic: compare, filter (moving average, median, exponential, deadband), rate of change, integrator (for example W to kWh), watchdog, counter, logic gate, schedule
 - Installers made with the Qt Installer Framework, built in CI: `vscp-works-qt-<version>-windows-installer.exe` (Program Files, Start menu and desktop shortcuts), `vscp-works-qt-<version>-macos-installer.dmg` (Applications) and `vscp-works-qt-<version>-linux-x86_64-installer.run` (`~/vscp-works-qt` or, as root, `/opt/vscp-works-qt`, with a menu entry), each with a maintenance tool for removing it. The ZIP, tar.gz, AppImage and Debian packages are still made. The unfinished CPack IFW setup (which would have replaced the TGZ package when `binarycreator` was found) is gone; `cmake/package_ifw.cmake` makes the installer from a deployed install tree
 
 ## v26.12.22 - 2026-12-23

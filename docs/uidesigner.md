@@ -38,6 +38,8 @@ Which layout is used is decided by the width of the browser window: up to 599 pi
 | Layout | Top bar | Title, menu button, back/forward buttons and a connection status dot, at the top of the page |
 | Layout | Bottom bar | Info text, clock or date and connection status, at the bottom of the page |
 | Layout | Group | A titled frame |
+| Layout | Divider | A line, with an optional heading, between parts of a page |
+| Layout | Page link | A button that goes to a page, back, forward, or opens the menu |
 | Display | Text | Text with values (`Temperature ${value:1} °C`) |
 | Display | Label and value | A label with a value at the right, with unit and decimals |
 | Display | HTML | Your own HTML, with values |
@@ -48,16 +50,40 @@ Which layout is used is decided by the width of the browser window: up to 599 pi
 | Display | Chart | A time chart with one or more series (line, area, step, bars, points), each with its own data source |
 | Display | Map | Markers placed from positions in events, with a trail and follow mode |
 | Display | Event log | A list of the latest events that match a filter |
+| Display | Value tile | A big value with unit and trend arrow, a sparkline of the latest values, and colours by value |
+| Display | Bar gauge | Several values as bars, each with its own source and colour, or coloured by value |
+| Display | Value table | Several values as rows: label, value, unit and the time of the last update |
+| Display | State text | A text and colour for each value, such as Closed/Open/Moving |
+| Display | Compass | A direction (wind, heading) with N, NE, E ..., and a second value such as speed |
+| Display | Battery | A battery level from a value range, red when low |
+| Display | Bar chart | Several values side by side, as vertical or horizontal bars |
+| Display | Web view / camera | A camera image reloaded at an interval, or a web page |
 | Controls | Button | Sends an event on click, or on press and release |
 | Controls | Button group | A row of buttons for choosing one value (off/low/high) |
 | Controls | Switch | On/off switch that sends an event for on and one for off, and shows the state from incoming events |
 | Controls | Slider | Sends a level while dragged or when released |
 | Controls | Input field | Text or number entry |
+| Controls | Drop-down | A list of choices; sends the value of the choice (CLASS1.CONTROL SET_PRESET by default) |
+| Controls | Stepper | − and + buttons that step a value between limits and send it after the last press |
+| Controls | Knob | A rotary knob that sends a level when released |
+| Controls | Colour picker | Quick colours and a colour picker; sends `r`, `g` and `b` |
+| Controls | Keypad | A PIN pad that sends the code when it is complete or OK is pressed |
+| Controls | Thermostat | The current temperature and a set point with − and +; sends CLASS1.SETVALUEZONE temperature |
 | Logic | Statistics | Minimum, maximum, average, sum, count and last value of its input |
 | Logic | Alarm | Goes active above a high level or below a low level, with hysteresis, and can send events for alarm and clear |
 | Logic | Calculation | A JavaScript expression of its inputs |
 | Logic | Timer | Ticks at an interval; start, stop, reset |
 | Logic | Variable | Holds a value, and can keep it between visits |
+| Logic | Compare | 1 when the value is above, below, equal to, between or outside limits, else 0; can send events when it changes |
+| Logic | Filter | Moving average, median, exponential smoothing or deadband |
+| Logic | Rate of change | The change of the value per second, minute or hour |
+| Logic | Integrator | Adds up the value over time, for example power (W) to energy (kWh) |
+| Logic | Watchdog | Goes to 0 when no data has come for a time, and back to 1 when it comes; can send events |
+| Logic | Counter | Counts events, rising edges, or adds up values |
+| Logic | Logic gate | AND, OR, XOR, NAND, NOR of up to four inputs, or NOT |
+| Logic | Schedule | Sends an event at times of day, on chosen weekdays |
+
+The Bar gauge, Value table and Bar chart take a list of values, each with a label, a colour and its own data source, like the series of a chart. The Compass, Thermostat and Logic gate have more than one data source.
 
 Every visual widget also has the common properties: frame, title, colours, font size, tooltip, CSS class, layer, visible and enabled.
 
@@ -130,6 +156,22 @@ Every widget has `show()`, `hide()`, `enable()`, `disable()`, `send(property)` (
 | Calculation | change, data | | result |
 | Timer | tick | start, stop, reset | tick |
 | Variable | change, data | | value |
+| Page link | click | | |
+| Value tile, State text, Compass, Battery, Web view | data | | |
+| Drop-down | change, data | | value |
+| Stepper | change, data | | value |
+| Knob | change (released), input (while turned), data | | value |
+| Colour picker | change, data | | value, r, g, b |
+| Keypad | submit, key | | value |
+| Thermostat | change (new set point), data | | value, setpoint |
+| Compare | true, false, change, data | | result, value |
+| Filter | change, data | reset | value |
+| Rate of change | change, data | | rate |
+| Integrator | change, data | reset | total |
+| Watchdog | timeout, back, data | | alive, age |
+| Counter | change, data | reset, increment(n) | count |
+| Logic gate | true, false, change, data | | result |
+| Schedule | time | | value |
 
 Pages have the events `load` (the first time it is shown), `show` and `hide`. `(App)` has `start`, `timer` (at the interval set in `Settings/General`), `event` (every incoming event), `connect`, `disconnect`, `pageChange` and `mqtt` (every MQTT message, with `args.topic` and `args.payload`).
 
