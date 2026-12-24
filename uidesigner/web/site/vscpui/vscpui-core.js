@@ -344,7 +344,8 @@
       fn = new Function('v', 'with (v) { return ' + body + '; }');
       dataFnCache.set(src, fn);
     }
-    const scope = Object.assign(Object.create(null), V.data, vars || {});
+    // zone, subzone and index are 0 unless given (the presets use them)
+    const scope = Object.assign(Object.create(null), V.data, { zone: 0, subzone: 0, index: 0 }, vars || {});
     const out = fn(scope);
     const flat = [];
     const push = (x) => {
@@ -491,6 +492,11 @@
         for (const d of ['desktop', 'tablet', 'phone']) if (w.layout && w.layout[d]) return { d, r: w.layout[d] };
         return { d: 'desktop', r: { x: 0, y: 0, w: 3, h: 2 } };
       };
+      // Placed in reading order: a widget never goes above or to the left
+      // of the one placed before it, so headings and dividers keep their
+      // widgets below them
+      let minY = 0;
+      let minX = 0;
       derived
         .map((w) => ({ w, b: base(w) }))
         .sort((a, b) => a.b.r.y - b.b.r.y || a.b.r.x - b.b.r.x)
@@ -500,13 +506,15 @@
           const ww =
             device === 'phone' ? (scaled > cols / 3 ? cols : Math.max(1, Math.ceil(cols / 2))) : U.clamp(Math.round(scaled) || 1, 1, cols);
           const h = Math.max(1, b.r.h | 0);
-          let y = 0;
+          let y = minY;
           for (;;) {
-            for (let x = 0; x + ww <= cols; x++) {
+            for (let x = y === minY ? minX : 0; x + ww <= cols; x++) {
               if (free(x, y, ww, h)) {
                 const r = { x, y, w: ww, h };
                 out[w.id] = r;
                 mark(r);
+                minY = y;
+                minX = x + ww;
                 return;
               }
             }

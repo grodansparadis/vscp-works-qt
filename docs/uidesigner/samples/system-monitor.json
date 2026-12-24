@@ -1,0 +1,320 @@
+{
+  "format": "vscp-ui/1",
+  "name": "system-monitor",
+  "title": "System monitor",
+  "created": "2026-12-24T12:00:00.000Z",
+  "theme": {
+    "mode": "light",
+    "primary": "#455a64",
+    "css": ".up-time { color: var(--vui-primary); }"
+  },
+  "layout": {},
+  "connections": [
+    {
+      "name": "vscp",
+      "type": "ws2",
+      "url": "ws://localhost:8884/ws2",
+      "user": "admin",
+      "password": "",
+      "key": "2DBB079A38985AF00EBEEFE22F9FFA0E",
+      "askCredentials": true,
+      "autoConnect": true,
+      "default": true
+    }
+  ],
+  "scripts": {
+    "connect": "w.connInfo.html = '<span style=\"font-size:1.4em;color:#2e9e4f\">● Connected</span><br>' + args.connection + ' since ' + new Date().toLocaleTimeString();",
+    "disconnect": "w.connInfo.html = '<span style=\"font-size:1.4em;color:#d9302c\">● Not connected</span><br>' + args.connection + ' lost at ' + new Date().toLocaleTimeString();"
+  },
+  "customWidgets": [
+    {
+      "name": "uptime",
+      "source": "// A custom widget: the time since the page started, and since the last event\nVscpUI.widget('uptime', {\n  title: 'Uptime',\n  category: 'Custom',\n  size: { w: 3, h: 2 },\n  props: [\n    { name: 'label', label: 'Label', type: 'text', default: 'Running for' },\n    { name: 'source', label: 'Data source (for \"last event\")', type: 'source', default: { mode: 'vscp', value: 'type' }, group: 'Data' },\n  ],\n  create(el) {\n    el.innerHTML = '<div class=\"vui-label-text\"></div><div class=\"up-time\" style=\"font-size:1.6em;font-weight:600\"></div><div class=\"up-last vui-label-text\"></div>';\n    el.querySelector('div').textContent = this.props.label;\n    this.state.start = this.state.start || Date.now();\n    const hms = (ms) => {\n      const s = Math.floor(ms / 1000);\n      return Math.floor(s / 3600) + ' h ' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ' min ' + String(s % 60).padStart(2, '0') + ' s';\n    };\n    const tick = () => {\n      el.querySelector('.up-time').textContent = hms(Date.now() - this.state.start);\n      el.querySelector('.up-last').textContent = this.state.last ? 'Last event ' + Math.round((Date.now() - this.state.last) / 1000) + ' s ago' : 'No event yet';\n    };\n    tick();\n    this.every(1000, tick);\n  },\n  value() {\n    this.state.last = Date.now();\n  },\n});\n"
+    }
+  ],
+  "pages": [
+    {
+      "id": "status",
+      "name": "Status",
+      "title": "Status",
+      "icon": "🖥",
+      "scripts": {},
+      "widgets": [
+        {
+          "id": "w1",
+          "type": "topbar",
+          "name": "topBar",
+          "props": {}
+        },
+        {
+          "id": "w2",
+          "type": "html",
+          "name": "connInfo",
+          "props": {
+            "title": "Connection",
+            "html": "<span style=\"font-size:1.4em\">Not connected yet</span>"
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 0,
+              "w": 4,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w3",
+          "type": "uptime",
+          "name": "up",
+          "props": {},
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 0,
+              "w": 4,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w4",
+          "type": "stat",
+          "name": "rateTile",
+          "props": {
+            "label": "Events a minute",
+            "unit": "",
+            "decimals": 0,
+            "thresholds": "",
+            "colorMode": "none",
+            "points": 30,
+            "source": {
+              "mode": "widget",
+              "widget": "perMinute",
+              "output": "value"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 8,
+              "y": 0,
+              "w": 4,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w5",
+          "type": "divider",
+          "name": "dNodes",
+          "props": {
+            "text": "Nodes (heartbeats)"
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 2,
+              "w": 12,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w6",
+          "type": "led",
+          "name": "boilerLed",
+          "props": {
+            "label": "Boiler controller",
+            "source": {
+              "mode": "widget",
+              "widget": "boilerDog",
+              "output": "alive"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w7",
+          "type": "watchdog",
+          "name": "boilerDog",
+          "props": {
+            "timeout": 90,
+            "sendLost": null,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 20,
+              "vscpType": 9,
+              "guid": "FF:FF:FF:FF:FF:FF:FF:FE:00:00:00:00:00:00:01:01",
+              "value": "type"
+            }
+          },
+          "scripts": {
+            "timeout": "ui.toast('Boiler controller has stopped sending heartbeats', 'warn');",
+            "back": "ui.toast('Boiler controller is back');"
+          }
+        },
+        {
+          "id": "w8",
+          "type": "led",
+          "name": "hallLed",
+          "props": {
+            "label": "Hall node",
+            "source": {
+              "mode": "widget",
+              "widget": "hallDog",
+              "output": "alive"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 3,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w9",
+          "type": "watchdog",
+          "name": "hallDog",
+          "props": {
+            "timeout": 90,
+            "sendLost": null,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 20,
+              "vscpType": 9,
+              "guid": "FF:FF:FF:FF:FF:FF:FF:FE:00:00:00:00:00:00:01:02",
+              "value": "type"
+            }
+          },
+          "scripts": {
+            "timeout": "ui.toast('Hall node has stopped sending heartbeats', 'warn');",
+            "back": "ui.toast('Hall node is back');"
+          }
+        },
+        {
+          "id": "w10",
+          "type": "led",
+          "name": "gardenLed",
+          "props": {
+            "label": "Garden node",
+            "source": {
+              "mode": "widget",
+              "widget": "gardenDog",
+              "output": "alive"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w11",
+          "type": "watchdog",
+          "name": "gardenDog",
+          "props": {
+            "timeout": 90,
+            "sendLost": null,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 20,
+              "vscpType": 9,
+              "guid": "FF:FF:FF:FF:FF:FF:FF:FE:00:00:00:00:00:00:01:03",
+              "value": "type"
+            }
+          },
+          "scripts": {
+            "timeout": "ui.toast('Garden node has stopped sending heartbeats', 'warn');",
+            "back": "ui.toast('Garden node is back');"
+          }
+        },
+        {
+          "id": "w12",
+          "type": "button",
+          "name": "reconnect",
+          "props": {
+            "text": "Reconnect",
+            "icon": "↻",
+            "variant": "outlined",
+            "send": null
+          },
+          "layout": {
+            "desktop": {
+              "x": 9,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          },
+          "scripts": {
+            "click": "const c = ui.connection('vscp');\nc.disconnect();\nsetTimeout(() => c.connect(), 500);"
+          }
+        },
+        {
+          "id": "w13",
+          "type": "eventlog",
+          "name": "all",
+          "props": {
+            "label": "All events",
+            "rows": 200,
+            "showGuid": true
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 4,
+              "w": 12,
+              "h": 6
+            }
+          }
+        },
+        {
+          "id": "w14",
+          "type": "counter",
+          "name": "events",
+          "props": {
+            "count": "every event",
+            "source": {
+              "mode": "vscp",
+              "value": "type"
+            }
+          }
+        },
+        {
+          "id": "w15",
+          "type": "variable",
+          "name": "perMinute",
+          "props": {
+            "initial": "0"
+          }
+        },
+        {
+          "id": "w16",
+          "type": "timer",
+          "name": "minute",
+          "props": {
+            "interval": 60000,
+            "autostart": true
+          },
+          "scripts": {
+            "tick": "// Every minute: show the count of the last minute and start again\nw.perMinute.value = w.events.count;\nw.events.reset();"
+          }
+        }
+      ]
+    }
+  ]
+}

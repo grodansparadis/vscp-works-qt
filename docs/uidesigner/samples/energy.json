@@ -1,0 +1,478 @@
+{
+  "format": "vscp-ui/1",
+  "name": "energy",
+  "title": "Energy",
+  "created": "2026-12-24T12:00:00.000Z",
+  "theme": {
+    "mode": "dark",
+    "primary": "#2e9e4f"
+  },
+  "layout": {},
+  "connections": [
+    {
+      "name": "vscp",
+      "type": "ws2",
+      "url": "ws://localhost:8884/ws2",
+      "user": "admin",
+      "password": "",
+      "key": "2DBB079A38985AF00EBEEFE22F9FFA0E",
+      "askCredentials": true,
+      "autoConnect": true,
+      "default": true
+    }
+  ],
+  "scripts": {
+    "start": "ui.vars.price = ui.store.get('price', 1.5);\nw.price.value = ui.vars.price;"
+  },
+  "customWidgets": [],
+  "pages": [
+    {
+      "id": "now",
+      "name": "Energy",
+      "title": "Energy",
+      "icon": "⚡",
+      "scripts": {},
+      "widgets": [
+        {
+          "id": "w1",
+          "type": "topbar",
+          "name": "topBar",
+          "props": {}
+        },
+        {
+          "id": "w2",
+          "type": "stat",
+          "name": "power",
+          "props": {
+            "label": "Power now",
+            "unit": "W",
+            "decimals": 0,
+            "thresholds": "0:#73bf69\n2000:#f2cc0c\n3500:#f2495c",
+            "colorMode": "background",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 14,
+              "value": "measurement",
+              "index": 0
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 0,
+              "w": 4,
+              "h": 3
+            }
+          }
+        },
+        {
+          "id": "w3",
+          "type": "stat",
+          "name": "todayTile",
+          "props": {
+            "label": "Used today",
+            "unit": "kWh",
+            "decimals": 2,
+            "thresholds": "",
+            "colorMode": "none",
+            "sparkline": false,
+            "trend": false,
+            "source": {
+              "mode": "widget",
+              "widget": "energyToday",
+              "output": "total"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 0,
+              "w": 4,
+              "h": 3
+            }
+          }
+        },
+        {
+          "id": "w4",
+          "type": "stat",
+          "name": "costTile",
+          "props": {
+            "label": "Cost today",
+            "unit": "kr",
+            "decimals": 2,
+            "thresholds": "",
+            "colorMode": "none",
+            "sparkline": false,
+            "trend": false,
+            "source": {
+              "mode": "widget",
+              "widget": "cost",
+              "output": "result"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 8,
+              "y": 0,
+              "w": 4,
+              "h": 3
+            }
+          }
+        },
+        {
+          "id": "w5",
+          "type": "barchart",
+          "name": "circuits",
+          "props": {
+            "title": "Circuits now",
+            "unit": "W",
+            "decimals": 0,
+            "series": [
+              {
+                "label": "Heat pump",
+                "color": "#f2495c",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 14,
+                  "value": "measurement",
+                  "index": 1
+                }
+              },
+              {
+                "label": "Water heater",
+                "color": "#5794f2",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 14,
+                  "value": "measurement",
+                  "index": 2
+                }
+              },
+              {
+                "label": "Car charger",
+                "color": "#73bf69",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 14,
+                  "value": "measurement",
+                  "index": 3
+                }
+              },
+              {
+                "label": "Other",
+                "color": "#b877d9",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 14,
+                  "value": "measurement",
+                  "index": 4
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 3,
+              "w": 6,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w6",
+          "type": "gauge",
+          "name": "voltage",
+          "props": {
+            "label": "Voltage",
+            "gaugeType": "linear",
+            "unit": "V",
+            "min": 200,
+            "max": 250,
+            "decimals": 0,
+            "stops": "200:#f2495c\n215:#73bf69\n245:#f2495c",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 16,
+              "value": "measurement",
+              "index": 0
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 3,
+              "w": 3,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w7",
+          "type": "gauge",
+          "name": "current",
+          "props": {
+            "label": "Current",
+            "gaugeType": "linear",
+            "unit": "A",
+            "min": 0,
+            "max": 25,
+            "decimals": 1,
+            "stops": "0:#73bf69\n16:#ff9830\n20:#f2495c",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 5,
+              "value": "measurement",
+              "index": 0
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 9,
+              "y": 3,
+              "w": 3,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w8",
+          "type": "label",
+          "name": "meter",
+          "props": {
+            "label": "Meter reading",
+            "unit": "kWh",
+            "decimals": 1,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 13,
+              "value": "measurement",
+              "index": 0,
+              "unit": 1
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 5,
+              "w": 6,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w9",
+          "type": "led",
+          "name": "overload",
+          "props": {
+            "label": "High load, the car charger is paused",
+            "onColor": "#f2495c",
+            "blink": true,
+            "source": {
+              "mode": "widget",
+              "widget": "highLoad",
+              "output": "active"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 6,
+              "w": 6,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w10",
+          "type": "chart",
+          "name": "powerChart",
+          "props": {
+            "label": "Power, last hour",
+            "unit": "W",
+            "window": 60,
+            "decimals": 0,
+            "series": [
+              {
+                "label": "Power",
+                "color": "#73bf69",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 14,
+                  "value": "measurement",
+                  "index": 0
+                }
+              },
+              {
+                "label": "Smoothed",
+                "color": "#f2cc0c",
+                "source": {
+                  "mode": "widget",
+                  "widget": "smooth",
+                  "output": "value"
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 7,
+              "w": 9,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w11",
+          "type": "input",
+          "name": "price",
+          "props": {
+            "title": "Price",
+            "label": "Price per kWh",
+            "inputType": "number",
+            "placeholder": "1.50",
+            "sendWhen": "change",
+            "send": null
+          },
+          "layout": {
+            "desktop": {
+              "x": 9,
+              "y": 7,
+              "w": 3,
+              "h": 2
+            }
+          },
+          "scripts": {
+            "change": "const p = Number(value);\nif (!(p >= 0)) { ui.toast('Give the price as a number', 'error'); return; }\nui.vars.price = p;\nui.store.set('price', p);\nui.toast('The price is ' + p.toFixed(2) + ' per kWh');"
+          }
+        },
+        {
+          "id": "w12",
+          "type": "button",
+          "name": "resetDay",
+          "props": {
+            "text": "Start the day again",
+            "variant": "text",
+            "send": null,
+            "confirm": "Set today’s energy to 0?"
+          },
+          "layout": {
+            "desktop": {
+              "x": 9,
+              "y": 9,
+              "w": 3,
+              "h": 1
+            }
+          },
+          "scripts": {
+            "click": "w.energyToday.reset();"
+          }
+        },
+        {
+          "id": "w13",
+          "type": "integrate",
+          "name": "energyToday",
+          "props": {
+            "per": "hour",
+            "scale": 0.001,
+            "persist": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 14,
+              "value": "measurement",
+              "index": 0
+            }
+          }
+        },
+        {
+          "id": "w14",
+          "type": "calc",
+          "name": "cost",
+          "props": {
+            "expression": "value * (ui.vars.price || 0)",
+            "source": {
+              "mode": "widget",
+              "widget": "energyToday",
+              "output": "total"
+            }
+          }
+        },
+        {
+          "id": "w15",
+          "type": "filter",
+          "name": "smooth",
+          "props": {
+            "kind": "exponential",
+            "alpha": 0.1,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 14,
+              "value": "measurement",
+              "index": 0
+            }
+          }
+        },
+        {
+          "id": "w16",
+          "type": "alarm",
+          "name": "highLoad",
+          "props": {
+            "high": 3500,
+            "low": "",
+            "hysteresis": 500,
+            "sendAlarm": {
+              "conn": "",
+              "vscpClass": 30,
+              "vscpType": 6,
+              "guid": "",
+              "data": "0, 9, 0"
+            },
+            "sendClear": {
+              "conn": "",
+              "vscpClass": 30,
+              "vscpType": 5,
+              "guid": "",
+              "data": "0, 9, 0"
+            },
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 14,
+              "value": "measurement",
+              "index": 0
+            }
+          },
+          "scripts": {
+            "alarm": "ui.toast('High load: ' + Math.round(value) + ' W. The car charger is paused', 'warn');",
+            "clear": "ui.toast('The car charger starts again');"
+          }
+        },
+        {
+          "id": "w17",
+          "type": "schedule",
+          "name": "midnight",
+          "props": {
+            "times": "00:00",
+            "days": "",
+            "send": null
+          },
+          "scripts": {
+            "time": "w.energyToday.reset();"
+          }
+        }
+      ]
+    }
+  ]
+}

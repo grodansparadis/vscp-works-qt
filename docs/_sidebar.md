@@ -60,6 +60,7 @@
 
 * **User interfaces**
   * [UI designer](uidesigner.md)
+  * [UI designer samples](uidesigner_samples.md)
 
 * **Logging, diagnostic and debugging**
   * [Solving problems and troubleshooting](solving_problems.md)

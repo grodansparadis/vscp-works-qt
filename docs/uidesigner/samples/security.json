@@ -1,0 +1,488 @@
+{
+  "format": "vscp-ui/1",
+  "name": "security",
+  "title": "Security",
+  "created": "2026-12-24T12:00:00.000Z",
+  "theme": {
+    "mode": "dark",
+    "primary": "#8e2de2"
+  },
+  "layout": {},
+  "connections": [
+    {
+      "name": "vscp",
+      "type": "ws2",
+      "url": "ws://localhost:8884/ws2",
+      "user": "admin",
+      "password": "",
+      "key": "2DBB079A38985AF00EBEEFE22F9FFA0E",
+      "askCredentials": true,
+      "autoConnect": true,
+      "default": true
+    }
+  ],
+  "scripts": {
+    "event": "// Runs for every event: answers from the panel and alarms\nif (event.vscpClass === 2 && event.vscpType === 26) ui.toast('Code accepted');\nif (event.vscpClass === 2 && event.vscpType === 27) ui.toast('Wrong code', 'error');\nif (event.vscpClass === 1 && event.vscpType === 2) {\n  ui.toast('ALARM in zone ' + event.data[1], 'error');\n  ui.show('Security');\n}"
+  },
+  "customWidgets": [],
+  "pages": [
+    {
+      "id": "panel",
+      "name": "Security",
+      "title": "Security",
+      "icon": "🛡",
+      "scripts": {},
+      "widgets": [
+        {
+          "id": "w1",
+          "type": "topbar",
+          "name": "topBar",
+          "props": {
+            "right": ""
+          }
+        },
+        {
+          "id": "w2",
+          "type": "statetext",
+          "name": "armState",
+          "props": {
+            "label": "Alarm system",
+            "states": "0:Disarmed:#73bf69\n1:Armed:#f2495c",
+            "unknown": "Unknown",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 1,
+              "vscpType": "",
+              "value": "expr",
+              "expr": "event.vscpType === 10 ? 1 : event.vscpType === 11 ? 0 : undefined"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 0,
+              "w": 4,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w3",
+          "type": "keypad",
+          "name": "code",
+          "props": {
+            "label": "Code",
+            "length": 4,
+            "send": {
+              "conn": "",
+              "vscpClass": 2,
+              "vscpType": 0,
+              "guid": "",
+              "data": "digits"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 1,
+              "w": 4,
+              "h": 5
+            }
+          },
+          "scripts": {
+            "submit": "ui.log('Code entered: ' + value.length + ' digits');"
+          }
+        },
+        {
+          "id": "w4",
+          "type": "button",
+          "name": "arm",
+          "props": {
+            "text": "Arm",
+            "icon": "🔒",
+            "buttonColor": "#d9302c",
+            "send": {
+              "conn": "",
+              "vscpClass": 1,
+              "vscpType": 10,
+              "guid": "",
+              "data": "1, 255, 255"
+            },
+            "confirm": "Arm the alarm system?"
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 6,
+              "w": 2,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w5",
+          "type": "button",
+          "name": "disarm",
+          "props": {
+            "text": "Disarm",
+            "icon": "🔓",
+            "variant": "tonal",
+            "send": null
+          },
+          "layout": {
+            "desktop": {
+              "x": 2,
+              "y": 6,
+              "w": 2,
+              "h": 1
+            }
+          },
+          "scripts": {
+            "click": "ui.toast('Enter the code to disarm', 'info');"
+          }
+        },
+        {
+          "id": "w6",
+          "type": "divider",
+          "name": "dDoors",
+          "props": {
+            "text": "Doors and windows"
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 0,
+              "w": 8,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w7",
+          "type": "statetext",
+          "name": "frontDoor",
+          "props": {
+            "label": "Front door",
+            "states": "open:Open:#f2495c\nclosed:Closed:#73bf69",
+            "unknown": "–",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 20,
+              "vscpType": "",
+              "zone": 1,
+              "value": "expr",
+              "expr": "event.vscpType === 7 ? 'open' : event.vscpType === 8 ? 'closed' : undefined"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 1,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w8",
+          "type": "statetext",
+          "name": "backDoor",
+          "props": {
+            "label": "Back door",
+            "states": "open:Open:#f2495c\nclosed:Closed:#73bf69",
+            "unknown": "–",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 20,
+              "vscpType": "",
+              "zone": 2,
+              "value": "expr",
+              "expr": "event.vscpType === 7 ? 'open' : event.vscpType === 8 ? 'closed' : undefined"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 7,
+              "y": 1,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w9",
+          "type": "statetext",
+          "name": "garage",
+          "props": {
+            "label": "Garage",
+            "states": "open:Open:#f2495c\nclosed:Closed:#73bf69",
+            "unknown": "–",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 20,
+              "vscpType": "",
+              "zone": 3,
+              "value": "expr",
+              "expr": "event.vscpType === 7 ? 'open' : event.vscpType === 8 ? 'closed' : undefined"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 10,
+              "y": 1,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w10",
+          "type": "divider",
+          "name": "dMotion",
+          "props": {
+            "text": "Motion"
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 2,
+              "w": 8,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w11",
+          "type": "led",
+          "name": "hallMotion",
+          "props": {
+            "label": "Hall",
+            "onColor": "#f2cc0c",
+            "blink": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 2,
+              "vscpType": 1,
+              "zone": 1,
+              "value": "expr",
+              "expr": "data[3] === 2 ? 0 : 1"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          },
+          "scripts": {
+            "data": "// Motion ends by itself after 30 s if no \"inactivated\" status comes\nclearTimeout(ui.vars.t_hallMotion);\nif (value) ui.vars.t_hallMotion = setTimeout(() => (w.hallMotion.value = 0), 30000);"
+          }
+        },
+        {
+          "id": "w12",
+          "type": "led",
+          "name": "livingMotion",
+          "props": {
+            "label": "Living room",
+            "onColor": "#f2cc0c",
+            "blink": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 2,
+              "vscpType": 1,
+              "zone": 5,
+              "value": "expr",
+              "expr": "data[3] === 2 ? 0 : 1"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 7,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          },
+          "scripts": {
+            "data": "// Motion ends by itself after 30 s if no \"inactivated\" status comes\nclearTimeout(ui.vars.t_livingMotion);\nif (value) ui.vars.t_livingMotion = setTimeout(() => (w.livingMotion.value = 0), 30000);"
+          }
+        },
+        {
+          "id": "w13",
+          "type": "led",
+          "name": "yardMotion",
+          "props": {
+            "label": "Yard",
+            "onColor": "#f2cc0c",
+            "blink": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 2,
+              "vscpType": 1,
+              "zone": 6,
+              "value": "expr",
+              "expr": "data[3] === 2 ? 0 : 1"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 10,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          },
+          "scripts": {
+            "data": "// Motion ends by itself after 30 s if no \"inactivated\" status comes\nclearTimeout(ui.vars.t_yardMotion);\nif (value) ui.vars.t_yardMotion = setTimeout(() => (w.yardMotion.value = 0), 30000);"
+          }
+        },
+        {
+          "id": "w14",
+          "type": "led",
+          "name": "smoke",
+          "props": {
+            "label": "Smoke",
+            "onColor": "#d9302c",
+            "blink": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 2,
+              "vscpType": 6,
+              "value": "expr",
+              "expr": "data[3] === 2 ? 0 : 1"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 4,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w15",
+          "type": "led",
+          "name": "water",
+          "props": {
+            "label": "Water leak",
+            "onColor": "#5794f2",
+            "blink": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 2,
+              "vscpType": 16,
+              "value": "expr",
+              "expr": "data[3] === 2 ? 0 : 1"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 7,
+              "y": 4,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w16",
+          "type": "label",
+          "name": "motionCount",
+          "props": {
+            "label": "Motion today",
+            "unit": "",
+            "decimals": 0,
+            "source": {
+              "mode": "widget",
+              "widget": "motions",
+              "output": "count"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 10,
+              "y": 4,
+              "w": 2,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w17",
+          "type": "webview",
+          "name": "camera",
+          "props": {
+            "title": "Front door camera",
+            "kind": "image",
+            "url": "http://camera.local/snapshot.jpg",
+            "refresh": 2,
+            "fit": "cover"
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 5,
+              "w": 4,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w18",
+          "type": "eventlog",
+          "name": "log",
+          "props": {
+            "label": "Security and alarm events",
+            "rows": 100,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 2,
+              "vscpType": "",
+              "value": "event"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 8,
+              "y": 5,
+              "w": 4,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w19",
+          "type": "counter",
+          "name": "motions",
+          "props": {
+            "count": "every event",
+            "persist": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 2,
+              "vscpType": 1,
+              "value": "type"
+            }
+          }
+        },
+        {
+          "id": "w20",
+          "type": "schedule",
+          "name": "midnight",
+          "props": {
+            "times": "00:00",
+            "days": "",
+            "send": null
+          },
+          "scripts": {
+            "time": "w.motions.reset();"
+          }
+        }
+      ]
+    }
+  ]
+}

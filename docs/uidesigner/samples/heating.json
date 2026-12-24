@@ -1,0 +1,592 @@
+{
+  "format": "vscp-ui/1",
+  "name": "heating",
+  "title": "Heating",
+  "created": "2026-12-24T12:00:00.000Z",
+  "theme": {
+    "mode": "light",
+    "primary": "#c4501f"
+  },
+  "layout": {},
+  "connections": [
+    {
+      "name": "vscp",
+      "type": "ws2",
+      "url": "ws://localhost:8884/ws2",
+      "user": "admin",
+      "password": "",
+      "key": "2DBB079A38985AF00EBEEFE22F9FFA0E",
+      "askCredentials": true,
+      "autoConnect": true,
+      "default": true
+    }
+  ],
+  "scripts": {
+    "start": "// Set points saved by this browser\nfor (const r of ['living', 'kitchen', 'bedroom']) {\n  const sp = ui.store.get('sp:' + r);\n  if (sp != null) w[r].setpoint = sp;\n}"
+  },
+  "customWidgets": [],
+  "pages": [
+    {
+      "id": "rooms",
+      "name": "Heating",
+      "title": "Heating",
+      "icon": "🔥",
+      "scripts": {},
+      "widgets": [
+        {
+          "id": "w1",
+          "type": "topbar",
+          "name": "topBar",
+          "props": {}
+        },
+        {
+          "id": "w2",
+          "type": "thermostat",
+          "name": "living",
+          "props": {
+            "label": "Living room",
+            "initial": 21,
+            "send": {
+              "conn": "",
+              "vscpClass": 85,
+              "vscpType": 6,
+              "guid": "",
+              "data": "[1, 1, 0, ...meas(value, 1, 0, 1)]"
+            },
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 1,
+              "unit": 1
+            },
+            "setSource": {
+              "mode": "vscp",
+              "vscpClass": 65,
+              "vscpType": 6,
+              "zone": 1,
+              "value": "measurement"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 0,
+              "w": 4,
+              "h": 3
+            }
+          },
+          "scripts": {
+            "change": "ui.store.set('sp:living', value);"
+          }
+        },
+        {
+          "id": "w3",
+          "type": "watchdog",
+          "name": "livingDog",
+          "props": {
+            "timeout": 300,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 1,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w4",
+          "type": "compare",
+          "name": "livingCold",
+          "props": {
+            "op": "<",
+            "a": 18,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 1,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w5",
+          "type": "thermostat",
+          "name": "kitchen",
+          "props": {
+            "label": "Kitchen",
+            "initial": 21,
+            "send": {
+              "conn": "",
+              "vscpClass": 85,
+              "vscpType": 6,
+              "guid": "",
+              "data": "[2, 2, 0, ...meas(value, 1, 0, 1)]"
+            },
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 2,
+              "unit": 1
+            },
+            "setSource": {
+              "mode": "vscp",
+              "vscpClass": 65,
+              "vscpType": 6,
+              "zone": 2,
+              "value": "measurement"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 4,
+              "y": 0,
+              "w": 4,
+              "h": 3
+            }
+          },
+          "scripts": {
+            "change": "ui.store.set('sp:kitchen', value);"
+          }
+        },
+        {
+          "id": "w6",
+          "type": "watchdog",
+          "name": "kitchenDog",
+          "props": {
+            "timeout": 300,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 2,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w7",
+          "type": "compare",
+          "name": "kitchenCold",
+          "props": {
+            "op": "<",
+            "a": 18,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 2,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w8",
+          "type": "thermostat",
+          "name": "bedroom",
+          "props": {
+            "label": "Bedroom",
+            "initial": 21,
+            "send": {
+              "conn": "",
+              "vscpClass": 85,
+              "vscpType": 6,
+              "guid": "",
+              "data": "[3, 3, 0, ...meas(value, 1, 0, 1)]"
+            },
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 3,
+              "unit": 1
+            },
+            "setSource": {
+              "mode": "vscp",
+              "vscpClass": 65,
+              "vscpType": 6,
+              "zone": 3,
+              "value": "measurement"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 8,
+              "y": 0,
+              "w": 4,
+              "h": 3
+            }
+          },
+          "scripts": {
+            "change": "ui.store.set('sp:bedroom', value);"
+          }
+        },
+        {
+          "id": "w9",
+          "type": "watchdog",
+          "name": "bedroomDog",
+          "props": {
+            "timeout": 300,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 3,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w10",
+          "type": "compare",
+          "name": "bedroomCold",
+          "props": {
+            "op": "<",
+            "a": 18,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 3,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w11",
+          "type": "buttongroup",
+          "name": "mode",
+          "props": {
+            "title": "House mode",
+            "options": "Home:1\nNight:2\nAway:3\nHoliday:4",
+            "initial": "1",
+            "send": {
+              "conn": "",
+              "vscpClass": 30,
+              "vscpType": 28,
+              "guid": "",
+              "data": "value, 255, 255"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 3,
+              "w": 8,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w12",
+          "type": "led",
+          "name": "coldLed",
+          "props": {
+            "label": "A room is below 18 °C",
+            "onColor": "#5794f2",
+            "blink": true,
+            "source": {
+              "mode": "widget",
+              "widget": "anyCold",
+              "output": "result"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 8,
+              "y": 3,
+              "w": 4,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w13",
+          "type": "bargauge",
+          "name": "valves",
+          "props": {
+            "title": "Radiator valves",
+            "unit": "%",
+            "style": "segments",
+            "series": [
+              {
+                "label": "Living room",
+                "color": "#ff9830",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 50,
+                  "value": "measurement",
+                  "index": 1
+                }
+              },
+              {
+                "label": "Kitchen",
+                "color": "#ff9830",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 50,
+                  "value": "measurement",
+                  "index": 2
+                }
+              },
+              {
+                "label": "Bedroom",
+                "color": "#ff9830",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 50,
+                  "value": "measurement",
+                  "index": 3
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 5,
+              "w": 6,
+              "h": 3
+            }
+          }
+        },
+        {
+          "id": "w14",
+          "type": "label",
+          "name": "outdoor",
+          "props": {
+            "label": "Outdoor",
+            "unit": "°C",
+            "decimals": 1,
+            "colors": "-40:#5794f2\n3:inherit",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 0,
+              "unit": 1
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 5,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w15",
+          "type": "led",
+          "name": "frostLed",
+          "props": {
+            "label": "Frost alarm",
+            "onColor": "#d9302c",
+            "source": {
+              "mode": "widget",
+              "widget": "frost",
+              "output": "active"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 9,
+              "y": 5,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w16",
+          "type": "led",
+          "name": "sensorsLed",
+          "props": {
+            "label": "All sensors report",
+            "source": {
+              "mode": "widget",
+              "widget": "sensorsOk",
+              "output": "result"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 6,
+              "w": 6,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w17",
+          "type": "chart",
+          "name": "temps",
+          "props": {
+            "label": "Room temperatures",
+            "unit": "°C",
+            "window": 240,
+            "chartType": "line",
+            "series": [
+              {
+                "label": "Living room",
+                "color": "#f2495c",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 6,
+                  "value": "measurement",
+                  "index": 1,
+                  "unit": 1
+                }
+              },
+              {
+                "label": "Kitchen",
+                "color": "#ff9830",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 6,
+                  "value": "measurement",
+                  "index": 2,
+                  "unit": 1
+                }
+              },
+              {
+                "label": "Bedroom",
+                "color": "#5794f2",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 6,
+                  "value": "measurement",
+                  "index": 3,
+                  "unit": 1
+                }
+              },
+              {
+                "label": "Outdoor",
+                "color": "#8e8e8e",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 6,
+                  "value": "measurement",
+                  "index": 0,
+                  "unit": 1
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 8,
+              "w": 12,
+              "h": 5
+            }
+          }
+        },
+        {
+          "id": "w18",
+          "type": "gate",
+          "name": "anyCold",
+          "props": {
+            "op": "OR",
+            "source": {
+              "mode": "widget",
+              "widget": "livingCold",
+              "output": "result"
+            },
+            "sourceB": {
+              "mode": "widget",
+              "widget": "kitchenCold",
+              "output": "result"
+            },
+            "sourceC": {
+              "mode": "widget",
+              "widget": "bedroomCold",
+              "output": "result"
+            }
+          }
+        },
+        {
+          "id": "w19",
+          "type": "gate",
+          "name": "sensorsOk",
+          "props": {
+            "op": "AND",
+            "source": {
+              "mode": "widget",
+              "widget": "livingDog",
+              "output": "alive"
+            },
+            "sourceB": {
+              "mode": "widget",
+              "widget": "kitchenDog",
+              "output": "alive"
+            },
+            "sourceC": {
+              "mode": "widget",
+              "widget": "bedroomDog",
+              "output": "alive"
+            }
+          }
+        },
+        {
+          "id": "w20",
+          "type": "alarm",
+          "name": "frost",
+          "props": {
+            "high": "",
+            "low": 3,
+            "hysteresis": 1,
+            "sendAlarm": {
+              "conn": "",
+              "vscpClass": 1,
+              "vscpType": 2,
+              "guid": "",
+              "data": "1, 0, 0"
+            },
+            "sendClear": {
+              "conn": "",
+              "vscpClass": 1,
+              "vscpType": 13,
+              "guid": "",
+              "data": "1, 0, 0"
+            },
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 0,
+              "unit": 1
+            }
+          },
+          "scripts": {
+            "alarm": "ui.toast('Frost outside: ' + ui.util.fmt(value, 1) + ' °C', 'warn');",
+            "clear": "ui.toast('No frost any more');"
+          }
+        }
+      ]
+    }
+  ]
+}

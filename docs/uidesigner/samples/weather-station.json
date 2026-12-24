@@ -1,0 +1,667 @@
+{
+  "format": "vscp-ui/1",
+  "name": "weather-station",
+  "title": "Weather station",
+  "created": "2026-12-24T12:00:00.000Z",
+  "theme": {
+    "mode": "dark",
+    "primary": "#1f60c4"
+  },
+  "layout": {},
+  "connections": [
+    {
+      "name": "vscp",
+      "type": "ws2",
+      "url": "ws://localhost:8884/ws2",
+      "user": "admin",
+      "password": "",
+      "key": "2DBB079A38985AF00EBEEFE22F9FFA0E",
+      "askCredentials": true,
+      "autoConnect": true,
+      "default": true
+    }
+  ],
+  "scripts": {
+    "start": "ui.log('Weather station started');"
+  },
+  "customWidgets": [],
+  "pages": [
+    {
+      "id": "now",
+      "name": "Weather",
+      "title": "Weather",
+      "icon": "⛅",
+      "scripts": {},
+      "widgets": [
+        {
+          "id": "w1",
+          "type": "topbar",
+          "name": "topBar",
+          "props": {
+            "right": ""
+          }
+        },
+        {
+          "id": "w2",
+          "type": "gauge",
+          "name": "outTemp",
+          "props": {
+            "label": "Outdoor",
+            "unit": "°C",
+            "min": -30,
+            "max": 40,
+            "decimals": 1,
+            "stops": "-30:#5794f2\n0:#8ab8ff\n15:#73bf69\n25:#ff9830\n30:#f2495c",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 0,
+              "unit": 1
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 0,
+              "w": 3,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w3",
+          "type": "gauge",
+          "name": "humidity",
+          "props": {
+            "label": "Humidity",
+            "gaugeType": "half",
+            "unit": "%",
+            "decimals": 0,
+            "stops": "0:#ff9830\n30:#73bf69\n70:#5794f2",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 35,
+              "value": "measurement",
+              "index": 0
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 3,
+              "y": 0,
+              "w": 3,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w4",
+          "type": "stat",
+          "name": "pressure",
+          "props": {
+            "label": "Air pressure",
+            "unit": "hPa",
+            "decimals": 1,
+            "thresholds": "",
+            "colorMode": "none",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 12,
+              "value": "expr",
+              "index": 0,
+              "expr": "m.value / 100"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 0,
+              "w": 3,
+              "h": 2
+            }
+          }
+        },
+        {
+          "id": "w5",
+          "type": "statetext",
+          "name": "pressureTrend",
+          "props": {
+            "label": "Pressure trend",
+            "states": "rising:Rising, better weather:#73bf69\nsteady:Steady:#8e8e8e\nfalling:Falling, worse weather:#ff9830",
+            "unknown": "Waiting for data",
+            "source": {
+              "mode": "widget",
+              "widget": "trendText",
+              "output": "result"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 2,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w6",
+          "type": "label",
+          "name": "dewPointLabel",
+          "props": {
+            "label": "Dew point",
+            "unit": "°C",
+            "decimals": 1,
+            "source": {
+              "mode": "widget",
+              "widget": "dewPoint",
+              "output": "result"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 3,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w7",
+          "type": "compass",
+          "name": "wind",
+          "props": {
+            "label": "Wind",
+            "unit": "m/s",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 30,
+              "value": "measurement",
+              "index": 0
+            },
+            "speedSource": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 32,
+              "value": "measurement",
+              "index": 0
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 9,
+              "y": 0,
+              "w": 3,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w8",
+          "type": "label",
+          "name": "windAvgLabel",
+          "props": {
+            "label": "Wind, 10 value average",
+            "unit": "m/s",
+            "decimals": 1,
+            "source": {
+              "mode": "widget",
+              "widget": "windAvg",
+              "output": "value"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 9,
+              "y": 4,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w9",
+          "type": "label",
+          "name": "maxTemp",
+          "props": {
+            "label": "Highest, 24 h",
+            "unit": "°C",
+            "decimals": 1,
+            "colors": "-30:#5794f2\n25:#f2495c",
+            "source": {
+              "mode": "widget",
+              "widget": "tempStats",
+              "output": "max"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 4,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w10",
+          "type": "label",
+          "name": "minTemp",
+          "props": {
+            "label": "Lowest, 24 h",
+            "unit": "°C",
+            "decimals": 1,
+            "colors": "-30:#5794f2\n25:#f2495c",
+            "source": {
+              "mode": "widget",
+              "widget": "tempStats",
+              "output": "min"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 3,
+              "y": 4,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w11",
+          "type": "label",
+          "name": "rainLabel",
+          "props": {
+            "label": "Rain today",
+            "unit": "mm",
+            "decimals": 1,
+            "source": {
+              "mode": "widget",
+              "widget": "rainMm",
+              "output": "result"
+            }
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 4,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w12",
+          "type": "valuetable",
+          "name": "indoor",
+          "props": {
+            "title": "Indoor",
+            "units": "°C\n%\nppm",
+            "decimals": 1,
+            "series": [
+              {
+                "label": "Temperature",
+                "color": "",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 6,
+                  "value": "measurement",
+                  "index": 1,
+                  "unit": 1
+                }
+              },
+              {
+                "label": "Humidity",
+                "color": "",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 35,
+                  "value": "measurement",
+                  "index": 1
+                }
+              },
+              {
+                "label": "CO₂",
+                "color": "",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 45,
+                  "value": "measurement",
+                  "index": 1
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 5,
+              "w": 6,
+              "h": 3
+            }
+          }
+        },
+        {
+          "id": "w13",
+          "type": "navbutton",
+          "name": "toHistory",
+          "props": {
+            "text": "History",
+            "icon": "📈",
+            "go": "page",
+            "page": "History"
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 5,
+              "w": 3,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "w14",
+          "type": "stats",
+          "name": "tempStats",
+          "props": {
+            "samples": 5000,
+            "seconds": 86400,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 0,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w15",
+          "type": "calc",
+          "name": "dewPoint",
+          "props": {
+            "expression": "(() => { const h = Math.max(1, w.humidity.value || 50); const g = Math.log(h / 100) + 17.62 * value / (243.12 + value); return 243.12 * g / (17.62 - g); })()",
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 6,
+              "value": "measurement",
+              "index": 0,
+              "unit": 1
+            }
+          }
+        },
+        {
+          "id": "w16",
+          "type": "filter",
+          "name": "windAvg",
+          "props": {
+            "kind": "moving average",
+            "n": 10,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 32,
+              "value": "measurement",
+              "index": 0
+            }
+          }
+        },
+        {
+          "id": "w17",
+          "type": "rate",
+          "name": "pressureRate",
+          "props": {
+            "per": "hour",
+            "min": 60,
+            "source": {
+              "mode": "widget",
+              "widget": "pressure",
+              "output": "value"
+            }
+          }
+        },
+        {
+          "id": "w18",
+          "type": "calc",
+          "name": "trendText",
+          "props": {
+            "expression": "value > 0.5 ? 'rising' : value < -0.5 ? 'falling' : 'steady'",
+            "source": {
+              "mode": "widget",
+              "widget": "pressureRate",
+              "output": "rate"
+            }
+          }
+        },
+        {
+          "id": "w19",
+          "type": "counter",
+          "name": "rainTips",
+          "props": {
+            "count": "every event",
+            "persist": true,
+            "source": {
+              "mode": "vscp",
+              "vscpClass": 10,
+              "vscpType": 1,
+              "value": "measurement",
+              "index": 2
+            }
+          }
+        },
+        {
+          "id": "w20",
+          "type": "calc",
+          "name": "rainMm",
+          "props": {
+            "expression": "value * 0.2",
+            "source": {
+              "mode": "widget",
+              "widget": "rainTips",
+              "output": "count"
+            }
+          }
+        },
+        {
+          "id": "w21",
+          "type": "schedule",
+          "name": "midnight",
+          "props": {
+            "times": "00:00",
+            "days": "",
+            "send": null
+          },
+          "scripts": {
+            "time": "w.rainTips.reset();\nui.log(\"A new day: the rain counter starts from 0\");"
+          }
+        },
+        {
+          "id": "w22",
+          "type": "bottombar",
+          "name": "bottomBar",
+          "props": {
+            "left": "Weather station"
+          }
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "name": "History",
+      "title": "History",
+      "icon": "📈",
+      "scripts": {},
+      "widgets": [
+        {
+          "id": "w23",
+          "type": "topbar",
+          "name": "topBar2",
+          "props": {
+            "back": true
+          }
+        },
+        {
+          "id": "w24",
+          "type": "chart",
+          "name": "tempChart",
+          "props": {
+            "label": "Temperature",
+            "unit": "°C",
+            "window": 1440,
+            "chartType": "line",
+            "series": [
+              {
+                "label": "Outdoor",
+                "color": "#ff9830",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 6,
+                  "value": "measurement",
+                  "index": 0,
+                  "unit": 1
+                }
+              },
+              {
+                "label": "Dew point",
+                "color": "#5794f2",
+                "source": {
+                  "mode": "widget",
+                  "widget": "dewPoint",
+                  "output": "result"
+                }
+              },
+              {
+                "label": "Indoor",
+                "color": "#73bf69",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 6,
+                  "value": "measurement",
+                  "index": 1,
+                  "unit": 1
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 0,
+              "w": 12,
+              "h": 5
+            }
+          }
+        },
+        {
+          "id": "w25",
+          "type": "chart",
+          "name": "pressureChart",
+          "props": {
+            "label": "Air pressure",
+            "unit": "hPa",
+            "window": 1440,
+            "chartType": "line",
+            "yMin": 960,
+            "yMax": 1050,
+            "series": [
+              {
+                "label": "Pressure",
+                "color": "#b877d9",
+                "source": {
+                  "mode": "widget",
+                  "widget": "pressure",
+                  "output": "value"
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 5,
+              "w": 6,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w26",
+          "type": "chart",
+          "name": "windChart",
+          "props": {
+            "label": "Wind",
+            "unit": "m/s",
+            "window": 60,
+            "chartType": "area",
+            "series": [
+              {
+                "label": "Wind",
+                "color": "#5794f2",
+                "source": {
+                  "mode": "vscp",
+                  "vscpClass": 10,
+                  "vscpType": 32,
+                  "value": "measurement",
+                  "index": 0
+                }
+              },
+              {
+                "label": "Average",
+                "color": "#f2cc0c",
+                "source": {
+                  "mode": "widget",
+                  "widget": "windAvg",
+                  "output": "value"
+                }
+              }
+            ]
+          },
+          "layout": {
+            "desktop": {
+              "x": 6,
+              "y": 5,
+              "w": 6,
+              "h": 4
+            }
+          }
+        },
+        {
+          "id": "w27",
+          "type": "button",
+          "name": "resetStats",
+          "props": {
+            "text": "Reset min and max",
+            "variant": "outlined",
+            "send": null,
+            "confirm": "Start the 24 hour minimum and maximum again?"
+          },
+          "layout": {
+            "desktop": {
+              "x": 0,
+              "y": 9,
+              "w": 3,
+              "h": 1
+            }
+          },
+          "scripts": {
+            "click": "w.tempStats.reset();\nui.toast('Minimum and maximum start again');"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,8 @@
 
 With the UI designer you build web user interfaces for VSCP: dashboards, control panels and status pages that show live measurements and send VSCP events. You drag widgets from a sidebar onto pages, set their properties and connect them to VSCP events. You can add small scripts, VB style, behind widget events.
 
+Sample projects to start from, and recipes for data sources, events, scripts and custom widgets, are in [UI designer samples](uidesigner_samples.md).
+
 The result is a plain web site: an `index.html`, the runtime files and an `app.js` that holds the design. Any web server can serve it, also a small one on a node, a Raspberry Pi or a NAS. The pages fit phones, tablets and full screens. In the browser they connect directly to VSCP over **ws1**, **ws2** or **MQTT** (over websockets), so no extra server is needed.
 
 ## Opening the designer
@@ -40,7 +42,7 @@ Which layout is used is decided by the width of the browser window: up to 599 pi
 | Layout | Group | A titled frame |
 | Layout | Divider | A line, with an optional heading, between parts of a page |
 | Layout | Page link | A button that goes to a page, back, forward, or opens the menu |
-| Display | Text | Text with values (`Temperature ${value:1} °C`) |
+| Display | Text | Text with values (`Temperature ${value} °C`, with the decimals set in `Decimals`) |
 | Display | Label and value | A label with a value at the right, with unit and decimals |
 | Display | HTML | Your own HTML, with values |
 | Display | Image | A picture, or a picture for each value (on/off) |
@@ -109,7 +111,7 @@ Several widgets can listen to the same event. Incoming values are drawn at most 
 
 Controls have one or more **events to send**, for example `Send on click`, or `Send when on` and `Send when off` for a switch. Click the field to choose the class and type and to fill in the data. The presets give common events directly: CLASS1.CONTROL TURNON, TURNOFF, TOGGLE, CHANGE_LEVEL and ALL_LAMPS_ON/OFF, and CLASS1.INFORMATION BUTTON.
 
-The data is a comma-separated list of values. Each value can be an expression with `value` (the widget's value, for example the slider level), `zone` and `subzone`, and helpers that encode multi-byte values, such as `u16(value)`, `f32(value)` and `meas(value, unit, index)`. The dialog shows the bytes as you type them.
+The data is a comma-separated list of values. Each value can be an expression with `value` (the widget's value, for example the slider level) and helpers that encode multi-byte values, such as `u16(value)`, `f32(value)` and `meas(value, unit, index)`. The dialog shows the bytes as you type them. The presets use `zone`, `subzone` and `index`, which are 0: replace them with the numbers of your node, for example `0, 1, 2` for zone 1, subzone 2.
 
 ## Scripts
 
@@ -173,7 +175,7 @@ Every widget has `show()`, `hide()`, `enable()`, `disable()`, `send(property)` (
 | Logic gate | true, false, change, data | | result |
 | Schedule | time | | value |
 
-Pages have the events `load` (the first time it is shown), `show` and `hide`. `(App)` has `start`, `timer` (at the interval set in `Settings/General`), `event` (every incoming event), `connect`, `disconnect`, `pageChange` and `mqtt` (every MQTT message, with `args.topic` and `args.payload`).
+Pages have the events `load` (the first time it is shown), `show` and `hide`. `(App)` has `start`, `timer` (at the interval set in `Settings/General`), `event` (every incoming event), `connect`, `disconnect`, `pageChange` and `mqtt` (every MQTT message, with `args.topic` and the text in `value`).
 
 The `ui` object:
 
