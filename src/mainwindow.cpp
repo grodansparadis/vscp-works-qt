@@ -88,6 +88,7 @@ static_assert(VSCPWORKS_CONNTYPE_RAWCAN == VSCPWORKS_NEWCONN_RAWCAN,
 #include "cfrmvscplinktest.h"
 #include "cfrmregistertest.h"
 #include "cfrmmdftest.h"
+#include "cfrmtftpserver.h"
 #include "filedownloader.h"
 #include "version.h"
 #include "vscp-client-base.h"
@@ -2650,6 +2651,9 @@ MainWindow::createActions()
                                                    this,
                                                    &MainWindow::sessionFilter);
   knownGuidAct->setStatusTip(tr("Edit/Add session filters..."));
+  toolsMenu->addSeparator();
+  QAction* tftpAct = toolsMenu->addAction(tr("&TFTP server..."), this, &MainWindow::openTftpServer);
+  tftpAct->setStatusTip(tr("Serve firmware and other files to nodes and boot loaders over TFTP"));
 
   // ----------------------------------------------------------------
 
@@ -3462,6 +3466,23 @@ MainWindow::newMdfTest()
   w->show();
   w->raise();
   w->activateWindow();
+}
+
+/////////////////////////////////////////////////////////////////////////////////
+// openTftpServer
+//
+
+void
+MainWindow::openTftpServer()
+{
+  if (!m_tftpServer) {
+    m_tftpServer = new CFrmTftpServer(this);
+    m_tftpServer->setAttribute(Qt::WA_DeleteOnClose, true);
+    m_tftpServer->setWindowFlags(Qt::Window);
+  }
+  m_tftpServer->show();
+  m_tftpServer->raise();
+  m_tftpServer->activateWindow();
 }
 
 /////////////////////////////////////////////////////////////////////////////////

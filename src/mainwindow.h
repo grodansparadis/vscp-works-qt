@@ -37,6 +37,7 @@
 #include "vscp-client-base.h"
 
 #include <QMainWindow>
+#include <QPointer>
 #include <QTreeWidgetItem>
 
 #include <list>
@@ -60,6 +61,7 @@ enum class itemType {
 
 class FileDownloader;
 class CUiDesignerServer;
+class CFrmTftpServer;
 
 ///////////////////////////////////////////////////////////////////////////////
 // treeWidgetItemConn
@@ -156,6 +158,9 @@ private slots:
 
     /// Open the UI designer in the web browser
     void openUiDesigner();
+
+    /// Open the TFTP server window (one window; it is raised if it is open)
+    void openTftpServer();
     /// Handle app. settings.
     void showMainsettings(void);
 
@@ -244,6 +249,9 @@ private:
 
   /// The local web server of the UI designer (made when first used)
   CUiDesignerServer* m_uiDesigner = nullptr;
+
+  /// The TFTP server window, while it is open
+  QPointer<CFrmTftpServer> m_tftpServer;
 
   void createActions();
   void createStatusBar();

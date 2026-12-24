@@ -401,6 +401,10 @@ qt_add_executable(${PROJECT_NAME}
   src/cfrmregistertest.cpp
   src/cfrmmdftest.h
   src/cfrmmdftest.cpp
+  src/tftpserver.h
+  src/tftpserver.cpp
+  src/cfrmtftpserver.h
+  src/cfrmtftpserver.cpp
 
   src/vscpworks.h
   src/vscpworks.cpp
@@ -818,6 +822,17 @@ if(BUILD_TESTING)
   target_link_libraries(rs232_kermit_regressions PRIVATE Qt6::Core)
   add_test(NAME rs232_kermit_regressions COMMAND rs232_kermit_regressions)
   set_tests_properties(rs232_kermit_regressions PROPERTIES TIMEOUT 60)
+
+  # TFTP server: reads, writes, options, rollover, lost packets, refused names
+  add_executable(tftp_server_regressions
+    test/tftp_server_regressions.cpp
+    src/tftpserver.cpp
+    src/tftpserver.h
+  )
+  target_include_directories(tftp_server_regressions PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  target_link_libraries(tftp_server_regressions PRIVATE Qt6::Core Qt6::Network)
+  add_test(NAME tftp_server_regressions COMMAND tftp_server_regressions)
+  set_tests_properties(tftp_server_regressions PROPERTIES TIMEOUT 120)
   # Raw CAN window: CANAL drivers as Qt CAN bus devices, through a loopback
   # CANAL driver built with (fd) and without (std) the CAN FD functions
   foreach(_loopback fd std)
