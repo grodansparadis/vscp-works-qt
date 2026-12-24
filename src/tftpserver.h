@@ -124,7 +124,8 @@ class CTftpTransfer : public QObject {
 
 public:
   // TFTP opcodes and error codes
-  enum { RRQ = 1, WRQ = 2, DATA = 3, ACK = 4, ERROR = 5, OACK = 6 };
+  // OP_ names: ERROR is a macro in the Windows headers
+  enum { OP_RRQ = 1, OP_WRQ = 2, OP_DATA = 3, OP_ACK = 4, OP_ERROR = 5, OP_OACK = 6 };
   enum {
     ERR_UNDEFINED = 0,
     ERR_NOT_FOUND = 1,

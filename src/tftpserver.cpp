@@ -52,7 +52,7 @@ QByteArray
 errorPacket(int code, const QString& text)
 {
   QByteArray p;
-  put16(p, CTftpTransfer::ERROR);
+  put16(p, CTftpTransfer::OP_ERROR);
   put16(p, quint16(code));
   p.append(text.toUtf8());
   p.append('\0');
@@ -211,10 +211,10 @@ CTftpServer::handleRequest(const QByteArray& pkt, const QHostAddress& peer, quin
     return;
   }
   const quint16 op = get16(pkt, 0);
-  if (op == CTftpTransfer::ERROR || op == CTftpTransfer::ACK || op == CTftpTransfer::DATA) {
+  if (op == CTftpTransfer::OP_ERROR || op == CTftpTransfer::OP_ACK || op == CTftpTransfer::OP_DATA) {
     return; // late packets of an ended transfer
   }
-  if (op != CTftpTransfer::RRQ && op != CTftpTransfer::WRQ) {
+  if (op != CTftpTransfer::OP_RRQ && op != CTftpTransfer::OP_WRQ) {
     sendError(m_socket, peer, peerPort, CTftpTransfer::ERR_ILLEGAL, tr("Illegal TFTP operation"));
     return;
   }
@@ -238,7 +238,7 @@ CTftpServer::handleRequest(const QByteArray& pkt, const QHostAddress& peer, quin
     order << k;
   }
 
-  const Direction dir = op == CTftpTransfer::RRQ ? Direction::Read : Direction::Write;
+  const Direction dir = op == CTftpTransfer::OP_RRQ ? Direction::Read : Direction::Write;
   const QString what  = dir == Direction::Read ? "RRQ" : "WRQ";
   if (mode != "octet" && mode != "netascii") {
     emit logMessage(tr("%1 %2 from %3: mode %4 is not supported").arg(what, name, who, mode));
@@ -377,7 +377,7 @@ CTftpTransfer::begin(const QHash<QString, QString>& options, const QStringList& 
 {
   const CTftpServer::Settings& s = m_server->settings();
   QByteArray oack;
-  put16(oack, OACK);
+  put16(oack, OP_OACK);
   bool any = false;
   auto accept = [&](const QString& k, const QString& v) {
     oack.append(k.toLatin1());
@@ -543,19 +543,19 @@ CTftpTransfer::readPackets()
       continue;
     }
     const quint16 op = get16(p, 0);
-    if (op == ERROR) {
+    if (op == OP_ERROR) {
       const QString text = QString::fromUtf8(p.mid(4).split('\0').value(0));
       if (!m_done) {
         fail(-1, QString(), tr("the client ended the transfer: %1 (%2)").arg(text).arg(get16(p, 2)));
       }
       return;
     }
-    if (m_dir == CTftpServer::Direction::Read && op == ACK) {
+    if (m_dir == CTftpServer::Direction::Read && op == OP_ACK) {
       if (!m_done) {
         onAck(get16(p, 2));
       }
     }
-    else if (m_dir == CTftpServer::Direction::Write && op == DATA) {
+    else if (m_dir == CTftpServer::Direction::Write && op == OP_DATA) {
       onData(get16(p, 2), p.mid(4));
     }
     else if (!m_done) {
@@ -620,7 +620,7 @@ void
 CTftpTransfer::sendData(quint64 block)
 {
   QByteArray p;
-  put16(p, DATA);
+  put16(p, OP_DATA);
   put16(p, quint16(block & 0xffff));
   p.append(m_window.value(block));
   send(p);
@@ -699,7 +699,7 @@ void
 CTftpTransfer::sendAck(quint16 block)
 {
   QByteArray p;
-  put16(p, ACK);
+  put16(p, OP_ACK);
   put16(p, block);
   m_lastPacket = p;
   send(p);
