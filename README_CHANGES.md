@@ -7,9 +7,12 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.27 - 2026-12-24
+
 - UI designer documentation: a new page, *UI designer samples*, with six sample projects to import (weather station, lighting, heating, energy, security, system monitor; in `docs/uidesigner/samples/`), each with a picture and the events it uses, and recipes for data sources, events to send, scripts, custom widgets and CSS. Corrected in the manual: the Text widget's decimals, the `mqtt` script event (the text is in `value`) and the names in event data
 - UI designer: events made from a preset (`0, zone, subzone` and so on) were not sent from the page ("zone is not defined"); `zone`, `subzone` and `index` are now 0 when the widget does not set them, as the event dialog already showed
 - UI designer: on a phone or tablet, widgets placed automatically keep their order; a widget could be moved up into a gap above a divider or heading that came before it
+
 ## v26.12.25 - 2026-12-24
 
 - UI designer: 24 more widgets. Layout: divider, page link. Display: value tile (value, trend and sparkline), bar gauge, value table, state text, compass, battery, bar chart, web view/camera. Controls: drop-down, stepper, knob, colour picker, keypad, thermostat (sends CLASS1.SETVALUEZONE). Logic: compare, filter (moving average, median, exponential, deadband), rate of change, integrator (for example W to kWh), watchdog, counter, logic gate, schedule
