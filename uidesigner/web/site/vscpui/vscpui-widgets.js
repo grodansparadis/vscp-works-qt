@@ -29,6 +29,12 @@
   const SEL = (name, label, options, dflt, group) => ({ name, label, type: 'select', options, default: dflt, group: group || 'General' });
   const COL = (name, label, dflt, group) => ({ name, label, type: 'color', default: dflt, group: group || 'General' });
   const AREA = (name, label, dflt, group, hint) => ({ name, label, type: 'textarea', default: dflt, group: group || 'General', hint });
+  const NOTATIONS = [
+    { value: 'fixed', label: 'fixed (decimals)' },
+    { value: 'si', label: 'SI prefix (4.70 kΩ)' },
+    { value: 'engineering', label: 'engineering (470×10³)' },
+    { value: 'scientific', label: 'scientific (4.70×10⁵)' },
+  ];
 
   // ---- icons (24x24, drawn with currentColor)
 
@@ -196,6 +202,7 @@
       AREA('text', 'Text', 'Text', 'General', '${value}, ${unit} and ${time} are replaced by the data'),
       SEL('align', 'Alignment', ['left', 'center', 'right'], 'left'),
       SEL('weight', 'Weight', ['normal', 'bold'], 'normal'),
+      TXT('font', 'Font', '', 'Appearance'),
       NUM('decimals', 'Decimals', '', 'Data'),
       source(),
     ],
@@ -203,10 +210,12 @@
       el.classList.add('vui-text');
       el.style.textAlign = this.props.align;
       el.style.fontWeight = this.props.weight;
+      if (this.props.font) el.style.fontFamily = this.props.font;
       this.def.value.call(this, this.value, this.meta);
     },
     value(v, meta) {
       this.content.textContent = U.template(this.props.text, {
+        vars: this.app.vars,
         value: U.fmt(v, this.props.decimals),
         unit: meta && meta.unitText != null ? meta.unitText : '',
         time: new Date().toLocaleTimeString(),
@@ -226,28 +235,53 @@
     props: [
       TXT('label', 'Label', 'Temperature'),
       TXT('unit', 'Unit', '°C'),
-      NUM('decimals', 'Decimals', 1),
-      SEL('layout', 'Layout', ['row', 'column'], 'row'),
+      NUM('decimals', 'Decimals (or significant digits)', 1),
+      SEL('notation', 'Notation', NOTATIONS, 'fixed'),
+      SEL(
+        'layout',
+        'Layout',
+        [
+          { value: 'row', label: 'row: label left, value right (row-spread)' },
+          { value: 'column', label: 'column: value under the label (col-center)' },
+          'row-left',
+          'row-center',
+          'row-right',
+          'row-spread',
+          'col-center',
+        ],
+        'row'
+      ),
       NUM('valueSize', 'Value size (px)', ''),
+      TXT('font', 'Font', '', 'Appearance'),
+      COL('valueColor', 'Value colour', '', 'Appearance'),
       AREA('colors', 'Value colours', '', 'Data', 'value:colour pairs, e.g. 0:#2196f3, 20:#4caf50, 30:#f44336'),
       TXT('empty', 'Text before any data', '–', 'Data'),
       source(),
     ],
     create(el) {
       const p = this.props;
-      el.classList.add('vui-label', 'vui-label-' + p.layout);
+      const layout = { 'row-spread': 'row', 'col-center': 'column' }[p.layout] || p.layout || 'row';
+      el.classList.add('vui-label', 'vui-label-' + layout);
+      if (p.layout === 'col-center') el.classList.add('vui-label-col-center');
+      if (p.font) el.style.fontFamily = p.font;
       U.el('span', 'vui-label-text', el).textContent = p.label;
       const v = (this.state.v = U.el('span', 'vui-label-value', el));
       if (U.num(p.valueSize, 0) > 0) v.style.fontSize = p.valueSize + 'px';
+      if (p.valueColor) v.style.color = p.valueColor;
       this.state.stops = U.stops(p.colors);
       v.textContent = p.empty;
     },
     value(v) {
       const p = this.props;
-      this.state.v.textContent = v === undefined ? p.empty : U.fmt(v, p.decimals) + (p.unit ? ' ' + p.unit : '');
-      if (this.state.stops.length && typeof v === 'number') this.state.v.style.color = U.stopColor(this.state.stops, v, '');
+      const sci = p.notation && p.notation !== 'fixed' && typeof v === 'number';
+      this.state.v.textContent =
+        v === undefined ? p.empty : sci ? U.sci(v, p.notation, p.decimals, p.unit) : U.fmt(v, p.decimals) + (p.unit ? ' ' + p.unit : '');
+      if (this.state.stops.length && typeof v === 'number') this.state.v.style.color = U.stopColor(this.state.stops, v, p.valueColor || '');
     },
   });
+
+  // Variables for HTML: escaped, so a variable cannot add HTML
+  const escVars = (vars) => new Proxy({}, { get: (t, k) => (typeof k === 'string' && vars[k] !== undefined ? U.esc(vars[k]) : undefined) });
 
   W('html', {
     title: 'HTML',
@@ -259,7 +293,7 @@
       el.innerHTML = U.template(this.props.html, { value: '' });
     },
     value(v) {
-      this.content.innerHTML = U.template(this.props.html, { value: U.esc(U.fmt(v, this.props.decimals)) });
+      this.content.innerHTML = U.template(this.props.html, { value: U.esc(U.fmt(v, this.props.decimals)), vars: escVars(this.app.vars) });
     },
   });
 
@@ -391,6 +425,24 @@
   });
 
   // ---- gauge
+  //
+  // The types and properties follow the Node-RED Dashboard 2 gauge
+  // (ui-gauge): gtype half, 3/4, tile, battery and tank, the needle or
+  // rounded style, segments, prefix, suffix, units and icon. 'arc' (240°),
+  // 'donut' and 'linear' are VSCP Works' own.
+
+  const GAUGE_TYPES = [
+    { value: 'arc', label: 'Arc (240°)' },
+    { value: 'half', label: 'Half (gauge-half)' },
+    { value: 'three-quarter', label: '3/4 (gauge-34)' },
+    { value: 'donut', label: 'Donut' },
+    { value: 'linear', label: 'Linear' },
+    { value: 'tank', label: 'Tank (gauge-tank)' },
+    { value: 'tile', label: 'Tile (gauge-tile)' },
+    { value: 'battery', label: 'Battery (gauge-battery)' },
+  ];
+  // The water tank colours of Node-RED's gauge-tank, used when no colours are given
+  const TANK_STOPS = '0:#A8F5FF\n15:#55DBEC\n35:#53B4FD\n50:#2397D1';
 
   W('gauge', {
     title: 'Gauge',
@@ -400,63 +452,115 @@
     defaultEvent: 'data',
     props: [
       TXT('label', 'Label', 'Gauge'),
-      SEL('gaugeType', 'Type', ['arc', 'half', 'donut', 'linear', 'tank'], 'arc'),
+      SEL('gaugeType', 'Type', GAUGE_TYPES, 'arc'),
+      SEL('gaugeStyle', 'Style (arcs)', ['rounded', 'needle'], 'rounded'),
       NUM('min', 'Minimum', 0),
       NUM('max', 'Maximum', 100),
-      TXT('unit', 'Unit', ''),
+      TXT('prefix', 'Prefix (before the value)', ''),
+      TXT('suffix', 'Suffix (after the value)', ''),
+      TXT('unit', 'Units (under the value)', ''),
+      TXT('icon', 'Icon (a character or emoji)', ''),
       NUM('decimals', 'Decimals', 1),
-      AREA('stops', 'Colours', '0:#2e9e4f\n70:#f0a020\n90:#d9302c', 'General', 'value:colour pairs; the colour of the highest value below the data is used'),
+      AREA('stops', 'Segments (colours)', '0:#2e9e4f\n70:#f0a020\n90:#d9302c', 'General', 'from:colour pairs; the colour of the highest "from" below the data is used'),
+      BOOL('showSegments', 'Show the segments beside the arc', false),
       BOOL('showMinMax', 'Show minimum and maximum', true),
-      NUM('thickness', 'Thickness', 10, 'Appearance'),
+      SEL('labelPosition', 'Label position (tile)', ['top-left', 'top-right', 'bottom-left', 'bottom-right'], 'top-left'),
+      NUM('thickness', 'Gauge thickness', 10, 'Appearance'),
+      NUM('segmentThickness', 'Segment thickness', 3, 'Appearance'),
+      NUM('gap', 'Gap to the segments', 2, 'Appearance'),
       source(),
     ],
     create(el) {
       const p = this.props;
-      const t = p.gaugeType;
+      const t = p.gaugeType === '34' || p.gaugeType === 'gauge-34' ? 'three-quarter' : String(p.gaugeType || 'arc').replace(/^gauge-/, '');
+      this.state.t = t;
       el.classList.add('vui-gauge', 'vui-gauge-' + t);
-      this.state.stops = U.stops(p.stops);
+      this.state.stops = U.stops(p.stops || (t === 'tank' ? TANK_STOPS : ''));
       const th = U.clamp(U.num(p.thickness, 10), 2, 30);
-      if (t === 'linear' || t === 'tank') {
+      const label = '<div class="vui-gauge-label"></div>';
+      if (t === 'tile') {
+        el.classList.add('vui-gauge-tile-' + (p.labelPosition || 'top-left'));
+        el.innerHTML = label + '<div class="vui-gauge-tile-value"><span class="vui-gauge-value"></span></div>';
+      } else if (t === 'battery') {
         el.innerHTML =
-          '<div class="vui-gauge-label"></div><div class="vui-gauge-track"><div class="vui-gauge-fill"></div></div>' +
+          label + '<div class="vui-gauge-batt"><div class="vui-gauge-batt-body"><div class="vui-gauge-fill"></div><span class="vui-gauge-value"></span></div><div class="vui-gauge-batt-tip"></div></div>';
+      } else if (t === 'linear' || t === 'tank') {
+        el.innerHTML =
+          label +
+          '<div class="vui-gauge-track"><div class="vui-gauge-fill"></div></div>' +
           '<div class="vui-gauge-value"></div>' +
           (p.showMinMax ? '<div class="vui-gauge-minmax"><span></span><span></span></div>' : '');
         el.querySelector('.vui-gauge-track').style.setProperty('--th', th * 2 + 'px');
       } else {
         // Arcs: start and sweep angles in degrees, 0 = up, clockwise
-        const sweep = t === 'half' ? 180 : t === 'donut' ? 359.99 : 240;
+        const sweep = t === 'half' ? 180 : t === 'donut' ? 359.99 : t === 'three-quarter' ? 270 : 240;
         const start = -sweep / 2;
-        const r = 50 - th / 2 - 2;
-        const pt = (a) => {
+        const segs = p.showSegments && this.state.stops.length && t !== 'donut';
+        const sth = U.clamp(U.num(p.segmentThickness, 3), 1, 12);
+        const gap = U.clamp(U.num(p.gap, 2), 0, 10);
+        const r = 50 - th / 2 - 2 - (segs ? sth + gap : 0);
+        const needle = p.gaugeStyle === 'needle' && t !== 'donut';
+        const pt = (a, rr) => {
           const rad = ((a - 90) * Math.PI) / 180;
-          return [60 + r * Math.cos(rad), 60 + r * Math.sin(rad)];
+          return [60 + rr * Math.cos(rad), 60 + rr * Math.sin(rad)];
         };
-        const [x0, y0] = pt(start);
-        const [x1, y1] = pt(start + sweep);
-        const d = 'M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + ' A' + r + ' ' + r + ' 0 ' + (sweep > 180 ? 1 : 0) + ' 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2);
-        const vb = t === 'half' ? '0 0 120 76' : '0 0 120 ' + (t === 'donut' ? 120 : 108);
+        // An arc in two halves, so a full circle (donut) is drawn too
+        const arc = (a0, a1, rr) => {
+          const f = (a) => pt(a, rr).map((v) => v.toFixed(2)).join(' ');
+          const m = (a0 + a1) / 2;
+          const A = ' A' + rr + ' ' + rr + ' 0 0 1 ';
+          return 'M' + f(a0) + A + f(m) + A + f(a1);
+        };
+        this.state.arc = { start, sweep, r, pt };
+        const d = arc(start, start + sweep, r);
+        const [x0, y0] = pt(start, r);
+        const [x1, y1] = pt(start + sweep, r);
+        // The segments, as a thin ring outside the arc, or as the arc itself with the needle
+        const min = U.num(p.min, 0);
+        const max = U.num(p.max, 100);
+        const angle = (v) => start + U.clamp((v - min) / (max - min || 1), 0, 1) * sweep;
+        let segPaths = '';
+        const pieces = (rr, w, cls) => {
+          let out = '';
+          this.state.stops.forEach((s, i) => {
+            const next = this.state.stops[i + 1];
+            const a0 = angle(Math.max(s.at, min));
+            const a1 = angle(next ? next.at : max);
+            if (a1 - a0 > 0.2) out += '<path class="' + cls + '" d="' + arc(a0, a1, rr) + '" stroke="' + U.esc(s.color) + '" stroke-width="' + w + '"/>';
+          });
+          return out;
+        };
+        if (segs) segPaths += pieces(r + th / 2 + gap + sth / 2, sth, 'vui-g-seg');
+        const bigArc = needle && this.state.stops.length && !segs ? pieces(r, th, 'vui-g-seg vui-g-seg-wide') : '';
+        const icon = !!p.icon;
+        const tall = t === 'half' ? (needle ? (icon ? 98 : 86) : icon ? 84 : 76) : t === 'donut' ? 120 : t === 'three-quarter' ? 112 : needle ? 112 : 108;
+        const vy = t === 'half' ? (needle ? 84 : 62) : needle ? 94 : 66;
+        const uy = t === 'half' ? (needle ? 46 : 40) : needle ? 42 : 82;
+        const iy = t === 'half' ? (needle ? 96 : 80) : needle ? 108 : 98;
         el.innerHTML =
-          '<div class="vui-gauge-label"></div><svg class="vui-gauge-svg" viewBox="' +
-          vb +
-          '" preserveAspectRatio="xMidYMid meet"><path class="vui-g-bg" d="' +
-          d +
-          '" stroke-width="' +
-          th +
-          '"/><path class="vui-g-val" d="' +
-          d +
-          '" stroke-width="' +
-          th +
-          '" pathLength="1000" stroke-dasharray="0 1001"/><text class="vui-gauge-value" x="60" y="' +
-          (t === 'half' ? 62 : 66) +
+          label +
+          '<svg class="vui-gauge-svg" viewBox="0 0 120 ' +
+          tall +
+          '" preserveAspectRatio="xMidYMid meet">' +
+          (bigArc ? '' : '<path class="vui-g-bg" d="' + d + '" stroke-width="' + th + '"/>') +
+          bigArc +
+          segPaths +
+          (needle
+            ? '<g class="vui-g-needle"><path d="M60 ' + (60 - r + th / 2 + 2) + ' L62.6 60 L57.4 60 Z"/><circle cx="60" cy="60" r="4.5"/></g>'
+            : '<path class="vui-g-val" d="' + d + '" stroke-width="' + th + '" pathLength="1000" stroke-dasharray="0 1001"/>') +
+          '<text class="vui-gauge-value" x="60" y="' +
+          vy +
           '" text-anchor="middle"></text><text class="vui-gauge-unit" x="60" y="' +
-          (t === 'half' ? 40 : 82) +
+          uy +
           '" text-anchor="middle"></text>' +
+          (p.icon ? '<text class="vui-gauge-icon" x="60" y="' + iy + '" text-anchor="middle"></text>' : '') +
           (p.showMinMax && t !== 'donut'
             ? '<text class="vui-gauge-mm" x="' + x0.toFixed(1) + '" y="' + (y0 + 12).toFixed(1) + '" text-anchor="middle"></text>' +
               '<text class="vui-gauge-mm" x="' + x1.toFixed(1) + '" y="' + (y1 + 12).toFixed(1) + '" text-anchor="middle"></text>'
             : '') +
           '</svg>';
         el.querySelector('.vui-gauge-unit').textContent = p.unit;
+        if (p.icon) el.querySelector('.vui-gauge-icon').textContent = p.icon;
       }
       el.querySelector('.vui-gauge-label').textContent = p.label;
       const mm = el.querySelectorAll('.vui-gauge-mm, .vui-gauge-minmax span');
@@ -468,30 +572,83 @@
     },
     value(v) {
       const p = this.props;
+      const t = this.state.t;
       const min = U.num(p.min, 0);
       const max = U.num(p.max, 100);
       const n = typeof v === 'number' ? v : Number(v);
-      const has = v !== undefined && Number.isFinite(n);
+      const has = v !== undefined && v !== null && v !== '' && Number.isFinite(n);
       const frac = has ? U.clamp((n - min) / (max - min || 1), 0, 1) : 0;
       const color = U.stopColor(this.state.stops, has ? n : min, 'var(--vui-primary)');
       const val = this.content.querySelector('.vui-gauge-value');
-      const text = has ? U.fmt(n, p.decimals) : '–';
-      if (p.gaugeType === 'linear' || p.gaugeType === 'tank') {
+      const text = has ? (p.prefix || '') + U.fmt(n, p.decimals) + (p.suffix || '') : '–';
+      if (t === 'tile') {
+        this.content.style.background = has ? color : '';
+        this.content.classList.toggle('vui-gauge-tile-on', has);
+        val.textContent = text + (has && p.unit ? ' ' + p.unit : '');
+      } else if (t === 'battery') {
         const f = this.content.querySelector('.vui-gauge-fill');
-        f.style[p.gaugeType === 'tank' ? 'height' : 'width'] = frac * 100 + '%';
+        f.style.width = frac * 100 + '%';
         f.style.background = color;
-        val.textContent = text + (p.unit ? ' ' + p.unit : '');
+        val.textContent = text + (has && p.unit ? ' ' + p.unit : '');
+      } else if (t === 'linear' || t === 'tank') {
+        const f = this.content.querySelector('.vui-gauge-fill');
+        f.style[t === 'tank' ? 'height' : 'width'] = frac * 100 + '%';
+        f.style.background = color;
+        val.textContent = text + (has && p.unit ? ' ' + p.unit : '');
       } else {
-        const a = this.content.querySelector('.vui-g-val');
-        a.setAttribute('stroke-dasharray', (frac * 1000).toFixed(1) + ' 1001');
-        a.style.strokeOpacity = frac > 0 ? '' : '0';
-        a.style.stroke = color;
+        const needle = this.content.querySelector('.vui-g-needle');
+        if (needle) {
+          const a = this.state.arc.start + frac * this.state.arc.sweep;
+          needle.setAttribute('transform', 'rotate(' + a.toFixed(2) + ' 60 60)');
+          needle.style.opacity = has ? '' : '0.35';
+        } else {
+          const a = this.content.querySelector('.vui-g-val');
+          a.setAttribute('stroke-dasharray', (frac * 1000).toFixed(1) + ' 1001');
+          a.style.strokeOpacity = frac > 0 ? '' : '0';
+          a.style.stroke = color;
+        }
         val.textContent = text;
       }
     },
   });
 
   // ---- chart (uPlot)
+
+  // A time in the format of Node-RED's chart (eCharts): {yyyy} {yy} {Q}
+  // {MMMM} {MMM} {MM} {M} {dd} {d} {eeee} {ee} {e} {HH} {H} {hh} {h} {mm}
+  // {m} {ss} {s} {SSS} {S}, and {A} for AM/PM
+  function timeFormat(fmt, d) {
+    const z = (n, w) => String(n).padStart(w, '0');
+    const h = d.getHours();
+    const lang = (o) => d.toLocaleString([], o);
+    const map = {
+      yyyy: d.getFullYear(),
+      yy: z(d.getFullYear() % 100, 2),
+      Q: Math.floor(d.getMonth() / 3) + 1,
+      MMMM: lang({ month: 'long' }),
+      MMM: lang({ month: 'short' }),
+      MM: z(d.getMonth() + 1, 2),
+      M: d.getMonth() + 1,
+      dd: z(d.getDate(), 2),
+      d: d.getDate(),
+      eeee: lang({ weekday: 'long' }),
+      ee: lang({ weekday: 'short' }),
+      e: d.getDay(),
+      HH: z(h, 2),
+      H: h,
+      hh: z(h % 12 || 12, 2),
+      h: h % 12 || 12,
+      mm: z(d.getMinutes(), 2),
+      m: d.getMinutes(),
+      ss: z(d.getSeconds(), 2),
+      s: d.getSeconds(),
+      SSS: z(d.getMilliseconds(), 3),
+      S: d.getMilliseconds(),
+      A: h < 12 ? 'AM' : 'PM',
+    };
+    return String(fmt).replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));
+  }
+  VscpUI.util.timeFormat = timeFormat;
 
   W('chart', {
     title: 'Chart',
@@ -502,7 +659,14 @@
     props: [
       TXT('label', 'Label', ''),
       { name: 'series', label: 'Series', type: 'series', default: [{ label: 'Value', color: '#5794f2', source: null }], group: 'Data' },
-      SEL('chartType', 'Type', ['line', 'area', 'step', 'bars', 'points'], 'area'),
+      SEL('chartType', 'Type', ['line', 'area', 'step', 'bars', 'points', { value: 'scatter', label: 'scatter (points)' }], 'area'),
+      SEL(
+        'interpolation',
+        'Interpolation (lines)',
+        [{ value: '', label: 'from the type' }, 'linear', 'step', 'bezier', 'cubic', 'cubic-mono'],
+        '',
+        'Appearance'
+      ),
       NUM('window', 'Time window (minutes)', 10, 'Data'),
       NUM('maxPoints', 'Most points kept', 2000, 'Data'),
       NUM('yMin', 'Y minimum (empty: automatic)', '', 'Axes'),
@@ -512,6 +676,18 @@
       BOOL('legend', 'Legend', true, 'Axes'),
       BOOL('smooth', 'Smooth lines', false, 'Appearance'),
       NUM('lineWidth', 'Line width', 2, 'Appearance'),
+      BOOL('showPoints', 'Points on the lines', false, 'Appearance'),
+      NUM('pointRadius', 'Point radius (px)', 2.5, 'Appearance'),
+      SEL(
+        'xAxisFormat',
+        'Time format (X axis)',
+        [{ value: '', label: 'automatic' }, '{HH}:{mm}:{ss}', '{HH}:{mm}', '{yyyy}-{M}-{d}', '{d}/{M}', '{ee} {HH}:{mm}', 'custom'],
+        '',
+        'Axes'
+      ),
+      TXT('xAxisCustom', 'Custom time format', '{yyyy}-{MM}-{dd} {HH}:{mm}', 'Axes'),
+      COL('textColor', 'Axis text colour', '', 'Appearance'),
+      COL('gridColor', 'Grid line colour', '', 'Appearance'),
     ],
     actions: {
       // add(seriesIndex, value, [time in ms])
@@ -572,17 +748,22 @@
       const p = this.props;
       const box = this.state.box;
       const css = getComputedStyle(this.app.root);
-      const axisColor = css.getPropertyValue('--vui-muted').trim() || '#888';
-      const gridColor = css.getPropertyValue('--vui-grid').trim() || 'rgba(128,128,128,.15)';
+      const axisColor = p.textColor || css.getPropertyValue('--vui-muted').trim() || '#888';
+      const gridColor = p.gridColor || css.getPropertyValue('--vui-grid').trim() || 'rgba(128,128,128,.15)';
       const lw = U.num(p.lineWidth, 2);
+      const type = p.chartType === 'scatter' ? 'points' : p.chartType;
+      // Interpolation as in Node-RED: linear, step, bezier, cubic, cubic-mono
+      const ip = p.interpolation || (type === 'step' ? 'step' : p.smooth ? 'cubic-mono' : 'linear');
       const paths =
-        p.chartType === 'step'
-          ? uPlot.paths.stepped({ align: 1 })
-          : p.chartType === 'bars'
-            ? uPlot.paths.bars({ size: [0.6, 30] })
-            : p.smooth && uPlot.paths.spline
+        type === 'bars'
+          ? uPlot.paths.bars({ size: [0.6, 30] })
+          : ip === 'step'
+            ? uPlot.paths.stepped({ align: 1 })
+            : ip !== 'linear' && uPlot.paths.spline
               ? uPlot.paths.spline()
               : undefined;
+      const pr = U.clamp(U.num(p.pointRadius, 2.5), 1, 12);
+      const xfmt = p.xAxisFormat === 'custom' ? p.xAxisCustom : p.xAxisFormat;
       const dec = U.int(p.decimals, 1);
       const series = [{}].concat(
         (p.series || []).map((sr, i) => {
@@ -591,9 +772,9 @@
             label: sr.label || 'Series ' + (i + 1),
             stroke: color,
             width: lw,
-            fill: p.chartType === 'area' || p.chartType === 'bars' ? color + (p.chartType === 'bars' ? 'bb' : '33') : undefined,
-            paths,
-            points: { show: p.chartType === 'points', size: 5, fill: color },
+            fill: type === 'area' || type === 'bars' ? color + (type === 'bars' ? 'bb' : '33') : undefined,
+            paths: type === 'points' ? () => null : paths,
+            points: { show: type === 'points' || (type !== 'bars' && !!p.showPoints), size: pr * 2, fill: color },
             spanGaps: true,
             value: (u, v) => (v == null ? '–' : v.toFixed(dec) + (p.unit ? ' ' + p.unit : '')),
           };
@@ -619,7 +800,10 @@
           },
         },
         axes: [
-          { stroke: axisColor, grid: { stroke: gridColor, width: 1 }, ticks: { stroke: gridColor } },
+          Object.assign(
+            { stroke: axisColor, grid: { stroke: gridColor, width: 1 }, ticks: { stroke: gridColor } },
+            xfmt ? { values: (u, vals) => vals.map((v) => timeFormat(xfmt, new Date(v * 1000))) } : {}
+          ),
           {
             stroke: axisColor,
             grid: { stroke: gridColor, width: 1 },
@@ -834,14 +1018,19 @@
     props: [
       TXT('text', 'Text', 'Button'),
       TXT('icon', 'Icon (a character or emoji)', ''),
+      SEL('iconPosition', 'Icon position', ['left', 'right'], 'left'),
       SEL('variant', 'Style', ['filled', 'tonal', 'outlined', 'text'], 'filled'),
       COL('buttonColor', 'Button colour', ''),
+      COL('textColor', 'Text colour on the button', ''),
+      COL('iconColor', 'Icon colour', ''),
       SEL('sendOn', 'Send the event', ['click', 'press'], 'click', 'Send'),
       sendEvt('send', 'Event on click or press', control(5, '0, 0, 0')),
       sendEvt('release', 'Event on release', null),
       TXT('confirm', 'Ask before sending', '', 'Send'),
     ],
     events: ['click', 'press', 'release'],
+    // The "On click" property runs here, after the question
+    ownClickAction: true,
     actions: {
       click() {
         this.state.b && this.state.b.click();
@@ -849,19 +1038,22 @@
     },
     create(el) {
       const p = this.props;
-      const b = (this.state.b = U.el('button', 'vui-btn vui-btn-' + p.variant, el));
+      const b = (this.state.b = U.el('button', 'vui-btn vui-btn-' + p.variant + (p.iconPosition === 'right' ? ' vui-btn-icon-right' : ''), el));
       b.type = 'button';
-      b.innerHTML = (p.icon ? '<span class="vui-btn-icon">' + U.esc(p.icon) + '</span>' : '') + '<span>' + U.esc(p.text) + '</span>';
+      b.innerHTML = (p.icon ? '<span class="vui-btn-icon">' + U.esc(p.icon) + '</span>' : '') + (p.text ? '<span>' + U.esc(p.text) + '</span>' : '');
       if (p.buttonColor) b.style.setProperty('--vui-btn', p.buttonColor);
+      if (p.textColor) b.style.color = p.textColor;
+      if (p.iconColor && p.icon) b.querySelector('.vui-btn-icon').style.color = p.iconColor;
       b.disabled = p.enabled === false;
       if (this.design) return;
       const ok = () => !p.confirm || global.confirm(p.confirm);
       b.onclick = () => {
-        if (p.sendOn === 'click') {
+        if (p.sendOn === 'click' || p.action) {
           if (!ok()) return;
-          this.sendTemplate('send');
+          if (p.sendOn === 'click') this.sendTemplate('send');
         }
         this.fire('click');
+        if (p.action) this.app.runAction(this);
       };
       let down = false;
       b.onpointerdown = () => {
@@ -881,6 +1073,16 @@
     },
   });
 
+  // "value:something" lines -> Map(String(value) -> something)
+  function valueMap(str) {
+    const m = new Map();
+    for (const line of String(str || '').split('\n')) {
+      const i = line.indexOf(':');
+      if (i > 0) m.set(line.slice(0, i).trim(), line.slice(i + 1).trim());
+    }
+    return m;
+  }
+
   W('buttongroup', {
     title: 'Button group',
     category: 'Controls',
@@ -890,21 +1092,33 @@
     defaultEvent: 'change',
     outputs: ['value'],
     props: [
+      TXT('label', 'Label', ''),
       AREA('options', 'Buttons', 'Off:0\nLow:1\nHigh:2', 'General', 'One label:value per line'),
       TXT('initial', 'Selected at start (value)', ''),
       SEL('orientation', 'Orientation', ['row', 'column'], 'row'),
+      SEL('appearance', 'Appearance', ['rounded', 'rectangular'], 'rounded', 'Appearance'),
+      BOOL('useThemeColors', 'Use the theme colours', true, 'Appearance'),
+      AREA('optionColors', 'Colour of a selected button', '', 'Appearance', 'value:colour per line, e.g. 0:#5f6368, used without the theme colours'),
+      AREA('optionIcons', 'Icons', '', 'Appearance', 'value:icon per line, a character or emoji, e.g. 2:🔥'),
       sendEvt('send', 'Event on change (data can use value)', control(22, 'value, 0, 0')),
       source('source', 'Data that selects a button'),
     ],
     events: ['change'],
     create(el) {
       const p = this.props;
-      el.classList.add('vui-btngroup', 'vui-btngroup-' + p.orientation);
+      el.classList.add('vui-btngroup-wrap');
+      if (p.label) U.el('span', 'vui-btngroup-label', el).textContent = p.label;
+      const box = U.el('div', 'vui-btngroup vui-btngroup-' + p.orientation + (p.appearance === 'rectangular' ? ' vui-btngroup-rect' : ''), el);
+      const colors = p.useThemeColors === false ? valueMap(p.optionColors) : new Map();
+      const icons = valueMap(p.optionIcons);
       this.state.btns = U.options(p.options).map((o) => {
-        const b = U.el('button', 'vui-btngroup-btn', el);
+        const b = U.el('button', 'vui-btngroup-btn', box);
         b.type = 'button';
-        b.textContent = o.label;
+        const icon = icons.get(String(o.value));
+        b.innerHTML = (icon ? '<span class="vui-btn-icon">' + U.esc(icon) + '</span> ' : '') + U.esc(o.label);
         b.dataset.value = o.value;
+        const c = colors.get(String(o.value));
+        if (c) b.style.setProperty('--vui-sel', c);
         b.disabled = p.enabled === false;
         b.onclick = () => {
           if (this.design) return;
@@ -932,6 +1146,23 @@
     props: [
       TXT('label', 'Label', 'Light'),
       BOOL('initial', 'On at start', false),
+      SEL(
+        'layout',
+        'Layout',
+        [
+          { value: 'spread', label: 'spread: label left, switch right' },
+          { value: 'spread-reversed', label: 'spread reversed: switch left, label right' },
+          { value: 'left', label: 'left: label, then switch' },
+          { value: 'left-reversed', label: 'left reversed: switch, then label' },
+        ],
+        'spread'
+      ),
+      SEL('clickableArea', 'Clickable', ['line', 'switch', 'label'], 'line'),
+      TXT('onIcon', 'On icon (replaces the switch)', ''),
+      TXT('offIcon', 'Off icon', ''),
+      COL('onColor', 'On colour', ''),
+      COL('offColor', 'Off colour', ''),
+      BOOL('decouple', 'Show only the state from the data', false, 'Data'),
       sendEvt('sendOn', 'Event when turned on', control(5, '0, 0, 0')),
       sendEvt('sendOff', 'Event when turned off', control(6, '0, 0, 0')),
       source('source', 'Data that sets the switch', { mode: 'vscp', value: 'onoff' }),
@@ -940,28 +1171,57 @@
     create(el) {
       const p = this.props;
       el.classList.add('vui-switch-wrap');
-      const lab = U.el('label', 'vui-switch', el);
-      U.el('span', 'vui-switch-label', lab).textContent = p.label;
-      const cb = (this.state.cb = U.el('input', '', lab));
+      const area = p.clickableArea || 'line';
+      const lab = U.el(area === 'line' ? 'label' : 'div', 'vui-switch vui-switch-' + (p.layout || 'spread'), el);
+      const text = U.el(area === 'label' ? 'label' : 'span', 'vui-switch-label', lab);
+      text.textContent = p.label;
+      const hold = U.el(area === 'switch' ? 'label' : 'span', 'vui-switch-hold', lab);
+      const cb = (this.state.cb = U.el('input', '', hold));
       cb.type = 'checkbox';
       cb.disabled = p.enabled === false;
-      U.el('span', 'vui-switch-track', lab);
+      if (area === 'label') {
+        cb.id = U.uid('sw');
+        text.htmlFor = cb.id;
+      }
+      const icons = p.onIcon || p.offIcon;
+      if (icons) {
+        this.state.icon = U.el('span', 'vui-switch-icon', hold);
+      } else {
+        const tr = U.el('span', 'vui-switch-track', hold);
+        if (p.onColor) tr.style.setProperty('--vui-sw-on', p.onColor);
+        if (p.offColor) tr.style.setProperty('--vui-sw-off', p.offColor);
+      }
       if (this.value === undefined) this.value = p.initial ? 1 : 0;
-      cb.checked = !!this.value;
+      this.def.value.call(this, this.value);
       cb.onchange = () => {
         if (this.design) {
           cb.checked = !cb.checked;
           return;
         }
         const v = cb.checked ? 1 : 0;
-        this.setValue(v, { user: true });
+        // With "show only the state from the data" the switch waits for the device
+        if (p.decouple) cb.checked = this.def.on(this.value);
+        else this.setValue(v, { user: true });
+        this.def.paint.call(this);
         this.sendTemplate(v ? 'sendOn' : 'sendOff', { value: v });
         this.fire('change', { value: v });
         this.fire(v ? 'on' : 'off', { value: v });
       };
     },
+    on(v) {
+      return !!(typeof v === 'string' ? v !== 'off' && v !== '0' && v !== '' : v);
+    },
+    paint() {
+      const ic = this.state.icon;
+      if (!ic) return;
+      const on = this.state.cb.checked;
+      const p = this.props;
+      ic.textContent = (on ? p.onIcon : p.offIcon) || (on ? '●' : '○');
+      ic.style.color = (on ? p.onColor : p.offColor) || '';
+    },
     value(v) {
-      this.state.cb.checked = !!(typeof v === 'string' ? v !== 'off' && v !== '0' : v);
+      this.state.cb.checked = this.def.on(v);
+      this.def.paint.call(this);
     },
   });
 
@@ -979,8 +1239,16 @@
       NUM('step', 'Step', 1),
       NUM('initial', 'Value at start', 0),
       BOOL('showValue', 'Show the value', true),
+      SEL('thumbLabel', 'Value on the thumb', [{ value: 'off', label: 'no' }, { value: 'drag', label: 'while dragging' }, 'always'], 'off'),
+      SEL('showTicks', 'Ticks at each step', [{ value: 'off', label: 'no' }, { value: 'drag', label: 'while dragging' }, 'always'], 'off'),
+      BOOL('showTextField', 'Number field beside it', false),
       TXT('unit', 'Unit', ''),
+      TXT('iconPrepend', 'Icon before (a character or emoji)', ''),
+      TXT('iconAppend', 'Icon after', ''),
       SEL('orientation', 'Orientation', ['horizontal', 'vertical'], 'horizontal'),
+      COL('sliderColor', 'Slider colour', '', 'Appearance'),
+      COL('trackColor', 'Track colour', '', 'Appearance'),
+      COL('thumbColor', 'Thumb colour', '', 'Appearance'),
       SEL('sendWhen', 'Send the event', ['release', 'drag'], 'release', 'Send'),
       NUM('throttle', 'While dragging, at most every (ms)', 200, 'Send'),
       sendEvt('send', 'Event (data can use value)', control(22, 'value, 0, 0')),
@@ -993,55 +1261,112 @@
       const head = U.el('div', 'vui-slider-head', el);
       U.el('span', '', head).textContent = p.label;
       const out = (this.state.out = p.showValue ? U.el('span', 'vui-slider-value', head) : null);
-      const r = (this.state.r = U.el('input', '', el));
+      const row = U.el('div', 'vui-slider-row', el);
+      if (p.iconPrepend) U.el('span', 'vui-slider-icon', row).textContent = p.iconPrepend;
+      const wrap = U.el('div', 'vui-slider-track-wrap', row);
+      const r = (this.state.r = U.el('input', '', wrap));
+      if (p.iconAppend) U.el('span', 'vui-slider-icon', row).textContent = p.iconAppend;
       r.type = 'range';
-      r.min = U.num(p.min, 0);
-      r.max = U.num(p.max, 100);
+      const lo = U.num(p.min, 0);
+      const hi = U.num(p.max, 100);
+      // Node-RED: a minimum above the maximum turns the slider around
+      const flip = lo > hi;
+      r.min = Math.min(lo, hi);
+      r.max = Math.max(lo, hi);
       r.step = U.num(p.step, 1) || 'any';
       r.disabled = p.enabled === false;
+      const custom = p.sliderColor || p.trackColor || p.thumbColor;
+      if (custom || flip) {
+        r.classList.add('vui-range');
+        if (flip) r.classList.add('vui-range-flip');
+        if (p.sliderColor) wrap.style.setProperty('--vui-range-fill', p.sliderColor);
+        if (p.trackColor) wrap.style.setProperty('--vui-range-track', p.trackColor);
+        if (p.thumbColor) wrap.style.setProperty('--vui-range-thumb', p.thumbColor);
+      }
+      const steps = (Math.max(lo, hi) - Math.min(lo, hi)) / (Math.abs(U.num(p.step, 1)) || 1);
+      if (p.showTicks && p.showTicks !== 'off' && steps >= 1 && steps <= 100) {
+        const ticks = U.el('div', 'vui-slider-ticks vui-slider-ticks-' + p.showTicks, wrap);
+        for (let i = 0; i <= steps; i++) U.el('span', '', ticks).style.left = (i / steps) * 100 + '%';
+      }
+      const bubble = p.thumbLabel && p.thumbLabel !== 'off' ? U.el('span', 'vui-slider-bubble vui-slider-bubble-' + p.thumbLabel, wrap) : null;
+      const field = p.showTextField ? U.el('input', 'vui-slider-field', row) : null;
+      if (field) {
+        field.type = 'number';
+        field.min = r.min;
+        field.max = r.max;
+        field.step = r.step;
+        field.disabled = r.disabled;
+      }
+      const toUser = (x) => (flip ? Number(r.min) + Number(r.max) - x : x);
       if (this.value === undefined) this.value = U.num(p.initial, 0);
-      r.value = this.value;
-      const show = () => out && (out.textContent = r.value + (p.unit ? ' ' + p.unit : ''));
+      r.value = toUser(Number(this.value));
+      const cur = () => Number(toUser(Number(r.value)).toFixed(6));
+      const show = (this.state.show = () => {
+        const v = cur();
+        if (out) out.textContent = v + (p.unit ? ' ' + p.unit : '');
+        const pct = ((Number(r.value) - Number(r.min)) / (Number(r.max) - Number(r.min) || 1)) * 100;
+        wrap.style.setProperty('--vui-pct', pct + '%');
+        if (bubble) {
+          bubble.textContent = v;
+          bubble.style.left = pct + '%';
+        }
+        if (field && document.activeElement !== field) field.value = v;
+      });
       show();
       let last = 0;
       let timer = null;
+      const go = (v) => {
+        last = Date.now();
+        this.setValue(v, { user: true });
+        this.sendTemplate('send', { value: v });
+      };
       r.oninput = () => {
         show();
+        wrap.classList.add('vui-dragging');
         if (this.design) return;
-        const v = Number(r.value);
+        const v = cur();
         this.state.dragging = true;
         this.fire('input', { value: v });
         if (p.sendWhen === 'drag') {
           const wait = U.int(p.throttle, 200) - (Date.now() - last);
           clearTimeout(timer);
-          const go = () => {
-            last = Date.now();
-            this.setValue(Number(r.value), { user: true });
-            this.sendTemplate('send', { value: Number(r.value) });
-          };
-          if (wait <= 0) go();
-          else timer = setTimeout(go, wait);
+          if (wait <= 0) go(cur());
+          else timer = setTimeout(() => go(cur()), wait);
         }
       };
       r.onchange = () => {
         this.state.dragging = false;
+        wrap.classList.remove('vui-dragging');
         if (this.design) return;
-        const v = Number(r.value);
+        const v = cur();
         clearTimeout(timer);
         this.setValue(v, { user: true });
         if (p.sendWhen !== 'drag' || Date.now() - last > 20) this.sendTemplate('send', { value: v });
         this.fire('change', { value: v });
       };
+      if (field && !this.design)
+        field.onchange = () => {
+          const v = U.clamp(Number(field.value), Number(r.min), Number(r.max));
+          if (!Number.isFinite(v)) return;
+          r.value = toUser(v);
+          show();
+          this.setValue(cur(), { user: true });
+          this.sendTemplate('send', { value: cur() });
+          this.fire('change', { value: cur() });
+        };
+      this.state.toUser = toUser;
     },
     value(v) {
       // Data does not move the slider while the user drags it
       if (this.state.dragging) return;
       const n = Number(v);
       if (!Number.isFinite(n)) return;
-      this.state.r.value = n;
-      if (this.state.out) this.state.out.textContent = this.state.r.value + (this.props.unit ? ' ' + this.props.unit : '');
+      this.state.r.value = this.state.toUser(n);
+      this.state.show();
     },
   });
+
+  const INPUT_TYPES = ['number', 'text', 'password', 'email', 'tel', 'color', 'date', 'time', 'week', 'month', 'datetime-local'];
 
   W('input', {
     title: 'Input field',
@@ -1052,17 +1377,36 @@
     outputs: ['value'],
     props: [
       TXT('label', 'Label', 'Set point'),
-      SEL('inputType', 'Type', ['number', 'text', 'password'], 'number'),
+      SEL('inputType', 'Type (mode)', INPUT_TYPES, 'number'),
       TXT('placeholder', 'Placeholder', ''),
       TXT('initial', 'Value at start', ''),
-      SEL('sendWhen', 'Send the event', ['enter', 'change'], 'enter', 'Send'),
+      NUM('min', 'Minimum (number)', ''),
+      NUM('max', 'Maximum (number)', ''),
+      NUM('step', 'Step (number)', ''),
+      TXT('icon', 'Icon (a character or emoji)', ''),
+      SEL('iconPosition', 'Icon position', ['left', 'right'], 'left'),
+      BOOL('clearable', 'Clear button', false),
+      SEL(
+        'sendWhen',
+        'Send the event',
+        [
+          { value: 'enter', label: 'on Enter' },
+          { value: 'change', label: 'on change (Enter or leaving the field)' },
+          { value: 'blur', label: 'on leaving the field, also unchanged' },
+          { value: 'delay', label: 'a while after typing' },
+        ],
+        'enter',
+        'Send'
+      ),
+      NUM('delay', 'Delay after typing (ms)', 300, 'Send'),
+      BOOL('sendOnClear', 'Send when cleared with the button', false, 'Send'),
       sendEvt('send', 'Event (data can use value)', null),
       source('source', 'Data that sets the field'),
     ],
-    events: ['change', 'submit'],
+    events: ['change', 'submit', 'clear'],
     getters: {
       value() {
-        return this.state.i ? (this.props.inputType === 'number' ? Number(this.state.i.value) : this.state.i.value) : this.value;
+        return this.state.val ? this.state.val() : this.value;
       },
     },
     create(el) {
@@ -1070,16 +1414,38 @@
       el.classList.add('vui-input');
       const lab = U.el('label', '', el);
       U.el('span', '', lab).textContent = p.label;
-      const i = (this.state.i = U.el('input', '', lab));
-      i.type = p.inputType;
+      const box = U.el('span', 'vui-input-box' + (p.iconPosition === 'right' ? ' vui-input-icon-right' : ''), lab);
+      if (p.icon) U.el('span', 'vui-input-icon', box).textContent = p.icon;
+      const i = (this.state.i = U.el('input', '', box));
+      i.type = INPUT_TYPES.includes(p.inputType) ? p.inputType : 'text';
       i.placeholder = p.placeholder;
       i.disabled = p.enabled === false;
+      if (p.inputType === 'number') {
+        if (p.min !== '') i.min = p.min;
+        if (p.max !== '') i.max = p.max;
+        if (p.step !== '') i.step = p.step;
+      }
       i.value = this.value !== undefined ? this.value : p.initial;
+      const clear = p.clearable ? U.el('button', 'vui-input-clear', box) : null;
+      if (clear) {
+        clear.type = 'button';
+        clear.textContent = '×';
+        clear.setAttribute('aria-label', 'Clear');
+      }
+      const val = (this.state.val = () => (p.inputType === 'number' ? (i.value === '' ? undefined : Number(i.value)) : i.value));
       if (this.design) return;
-      const val = () => (p.inputType === 'number' ? Number(i.value) : i.value);
       const send = () => {
         this.setValue(val(), { user: true });
         this.sendTemplate('send', { value: val() });
+      };
+      let timer = null;
+      i.oninput = () => {
+        if (p.sendWhen !== 'delay') return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          send();
+          this.fire('change', { value: val() });
+        }, Math.max(0, U.int(p.delay, 300)));
       };
       i.onkeydown = (e) => {
         if (e.key === 'Enter') {
@@ -1089,11 +1455,25 @@
       };
       i.onchange = () => {
         if (p.sendWhen === 'change') send();
-        this.fire('change', { value: val() });
+        if (p.sendWhen !== 'delay') this.fire('change', { value: val() });
       };
+      i.onblur = () => {
+        if (p.sendWhen === 'blur') send();
+      };
+      if (clear)
+        clear.onclick = () => {
+          i.value = '';
+          i.focus();
+          if (p.sendOnClear) send();
+          this.fire('clear', { value: val() });
+        };
+      this.state.stop = () => clearTimeout(timer);
     },
     value(v) {
       if (document.activeElement !== this.state.i) this.state.i.value = v == null ? '' : v;
+    },
+    destroy() {
+      if (this.state.stop) this.state.stop();
     },
   });
 
@@ -1107,7 +1487,7 @@
     category: 'Logic',
     icon: ICON.stats,
     visual: false,
-    outputs: ['min', 'max', 'avg', 'sum', 'count', 'last'],
+    outputs: ['min', 'max', 'avg', 'sum', 'count', 'last', 'stddev', 'median'],
     props: [NUM('samples', 'Samples kept', 100), NUM('seconds', 'Or the last seconds (0: no limit)', 0), source()],
     events: ['change'],
     actions: {
@@ -1137,9 +1517,25 @@
         if (v > max) max = v;
         sum += v;
       }
-      const out = l.length
-        ? { min, max, sum, count: l.length, avg: sum / l.length, last: l[l.length - 1][1] }
-        : { min: undefined, max: undefined, sum: 0, count: 0, avg: undefined, last: undefined };
+      let out;
+      if (l.length) {
+        const avg = sum / l.length;
+        let sq = 0;
+        for (const [, v] of l) sq += (v - avg) * (v - avg);
+        const sorted = l.map((x) => x[1]).sort((a, b) => a - b);
+        const mid = sorted.length >> 1;
+        out = {
+          min,
+          max,
+          sum,
+          count: l.length,
+          avg,
+          last: l[l.length - 1][1],
+          // The sample standard deviation (n - 1)
+          stddev: l.length > 1 ? Math.sqrt(sq / (l.length - 1)) : 0,
+          median: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
+        };
+      } else out = { min: undefined, max: undefined, sum: 0, count: 0, avg: undefined, last: undefined, stddev: undefined, median: undefined };
       for (const k of Object.keys(out)) this.output(k, out[k]);
       this.value = out.last;
       this.fire('change', { value: out.last, stats: out });
@@ -1230,31 +1626,152 @@
     icon: ICON.timer,
     visual: false,
     outputs: ['tick'],
-    props: [NUM('interval', 'Interval (ms)', 1000), BOOL('autostart', 'Start with the page', true)],
+    props: [
+      NUM('interval', 'Interval (ms)', 1000),
+      SEL('mode', 'Runs', [{ value: 'continuous', label: 'continuously' }, { value: 'once', label: 'once (one shot)' }], 'continuous'),
+      BOOL('autostart', 'Start with the page', true),
+    ],
     events: ['tick'],
     defaultEvent: 'tick',
+    getters: {
+      running() {
+        return !!this.state.t;
+      },
+    },
+    setters: {
+      // As the Timer of Visual Basic: a new interval while running restarts it
+      interval(v) {
+        this.props.interval = v;
+        if (this.state.t) this.def.actions.start.call(this);
+      },
+    },
     actions: {
-      start() {
-        clearInterval(this.state.t);
-        this.state.t = setInterval(() => {
+      // start([interval]), stop(), reset(), restart([interval])
+      start(ms) {
+        if (ms !== undefined) this.props.interval = ms;
+        this.def.actions.stop.call(this);
+        const once = this.props.mode === 'once';
+        const tick = () => {
           this.state.n = (this.state.n || 0) + 1;
+          if (once) this.state.t = null;
           this.output('tick', this.state.n);
           this.fire('tick', { value: this.state.n });
-        }, Math.max(20, U.int(this.props.interval, 1000)));
+        };
+        const ms2 = Math.max(once ? 0 : 20, U.int(this.props.interval, 1000));
+        this.state.once = once;
+        this.state.t = once ? setTimeout(tick, ms2) : setInterval(tick, ms2);
       },
       stop() {
-        clearInterval(this.state.t);
+        if (this.state.t) (this.state.once ? clearTimeout : clearInterval)(this.state.t);
         this.state.t = null;
       },
       reset() {
         this.state.n = 0;
+      },
+      restart(ms) {
+        this.state.n = 0;
+        this.def.actions.start.call(this, ms);
       },
     },
     ready() {
       if (this.props.autostart) this.def.actions.start.call(this);
     },
     destroy() {
-      clearInterval(this.state.t);
+      this.def.actions.stop.call(this);
+    },
+  });
+
+  // Code that runs in the background: the "run" script, which may use await.
+  // In a loop it can wait with "await self.sleep(ms)"; stop() ends the wait,
+  // and the script, at once.
+  W('task', {
+    title: 'Background task',
+    category: 'Logic',
+    icon: ICON.timer,
+    visual: false,
+    outputs: ['running', 'runs'],
+    props: [
+      BOOL('autostart', 'Start when the interface starts', true),
+      SEL('repeat', 'Run the script', [{ value: 'once', label: 'once' }, { value: 'loop', label: 'again and again' }], 'loop'),
+      NUM('pause', 'Pause between runs (ms)', 1000),
+    ],
+    events: ['run', 'done'],
+    defaultEvent: 'run',
+    getters: {
+      running() {
+        return !!this.state.running;
+      },
+      stopped() {
+        return !this.state.token || this.state.token.stopped;
+      },
+      runs() {
+        return this.state.runs || 0;
+      },
+    },
+    actions: {
+      start() {
+        const s = this.state;
+        if (s.running) return;
+        const token = (s.token = { stopped: false, waits: new Set() });
+        s.running = true;
+        this.output('running', true);
+        const loop = async () => {
+          do {
+            s.runs = (s.runs || 0) + 1;
+            this.output('runs', s.runs);
+            await this.app.runScript(this, 'run', { value: s.runs, task: this.api });
+            if (token.stopped || this.props.repeat !== 'loop') break;
+            try {
+              await this.def.actions.sleep.call(this, Math.max(0, U.int(this.props.pause, 1000)));
+            } catch (e) {
+              break;
+            }
+          } while (!token.stopped);
+          if (s.token === token) {
+            s.running = false;
+            this.output('running', false);
+            this.fire('done', { value: s.runs });
+          }
+        };
+        loop();
+      },
+      stop() {
+        const t = this.state.token;
+        if (!t) return;
+        t.stopped = true;
+        for (const w of t.waits) w();
+        t.waits.clear();
+        this.state.running = false;
+        this.output('running', false);
+      },
+      // A wait that ends with an error when the task is stopped, so the script ends too
+      sleep(ms) {
+        const t = this.state.token;
+        return new Promise((resolve, reject) => {
+          if (!t || t.stopped) {
+            const e = new Error('stopped');
+            e.vscpuiStop = true;
+            return reject(e);
+          }
+          const id = setTimeout(() => {
+            t.waits.delete(stop);
+            resolve();
+          }, Math.max(0, U.num(ms, 0)));
+          const stop = () => {
+            clearTimeout(id);
+            const e = new Error('stopped');
+            e.vscpuiStop = true;
+            reject(e);
+          };
+          t.waits.add(stop);
+        });
+      },
+    },
+    ready() {
+      if (this.props.autostart) this.def.actions.start.call(this);
+    },
+    destroy() {
+      this.def.actions.stop.call(this);
     },
   });
 
@@ -1811,37 +2328,163 @@
       TXT('label', 'Label', 'Scene'),
       AREA('options', 'Choices', 'Off:0\nEvening:1\nMovie:2\nNight:3', 'General', 'One label:value per line'),
       TXT('initial', 'Selected at start (value)', ''),
-      sendEvt('send', 'Event on change (data can use value)', control(28, 'value, 0, 0')),
-      source('source', 'Data that selects a choice'),
+      BOOL('multiple', 'Allow more than one (the value is a list)', false),
+      BOOL('chips', 'Show the choices as chips', false),
+      BOOL('clearable', 'Clear button', false),
+      BOOL('search', 'Search in the choices', false),
+      SEL('msgTrigger', 'Send the event', [{ value: 'change', label: 'on each change' }, { value: 'close', label: 'when the list closes' }], 'change', 'Send'),
+      sendEvt('send', 'Event on change (data can use value; a list with more than one)', control(28, 'value, 0, 0')),
+      source('source', 'Data that selects a choice (a list with more than one)'),
     ],
     events: ['change'],
     create(el) {
       const p = this.props;
       el.classList.add('vui-select-wrap');
       U.el('span', 'vui-select-label', el).textContent = p.label;
-      const s = (this.state.s = U.el('select', 'vui-select', el));
-      s.disabled = p.enabled === false;
-      for (const o of U.options(p.options)) {
-        const opt = U.el('option', '', s);
-        opt.value = o.value;
-        opt.textContent = o.label;
+      const opts = (this.state.opts = U.options(p.options));
+      if (this.value === undefined && p.initial !== '') {
+        this.value = p.multiple ? U.options(p.initial).map((o) => o.value) : U.options(p.initial)[0] ? U.options(p.initial)[0].value : p.initial;
       }
-      if (this.value === undefined && p.initial !== '') this.value = p.initial;
-      this.def.value.call(this, this.value);
-      s.onchange = () => {
-        if (this.design) return;
-        const v = Number.isFinite(Number(s.value)) && s.value !== '' ? Number(s.value) : s.value;
+      const emit = (v) => {
         this.setValue(v, { user: true });
-        this.sendTemplate('send', { value: v });
+        this.sendTemplate('send', { value: v, count: Array.isArray(v) ? v.length : v === undefined ? 0 : 1 });
         this.fire('change', { value: v });
       };
-    },
-    value(v) {
-      if (v === undefined) {
-        this.state.s.selectedIndex = -1;
+      if (!(p.multiple || p.chips || p.clearable || p.search)) {
+        const s = (this.state.s = U.el('select', 'vui-select', el));
+        s.disabled = p.enabled === false;
+        for (const o of opts) {
+          const opt = U.el('option', '', s);
+          opt.value = o.value;
+          opt.textContent = o.label;
+        }
+        this.def.value.call(this, this.value);
+        s.onchange = () => {
+          if (this.design) return;
+          emit(Number.isFinite(Number(s.value)) && s.value !== '' ? Number(s.value) : s.value);
+        };
         return;
       }
-      this.state.s.value = String(v);
+      // Own list: more than one choice, chips, search, clear button
+      const box = (this.state.box = U.el('div', 'vui-select vui-dd', el));
+      box.tabIndex = p.enabled === false ? -1 : 0;
+      box.setAttribute('role', 'combobox');
+      const shown = (this.state.shown = U.el('span', 'vui-dd-value', box));
+      const clear = p.clearable ? U.el('button', 'vui-dd-clear', box) : null;
+      if (clear) {
+        clear.type = 'button';
+        clear.textContent = '×';
+        clear.setAttribute('aria-label', 'Clear');
+      }
+      U.el('span', 'vui-dd-arrow', box).textContent = '▾';
+      this.def.value.call(this, this.value);
+      if (this.design) return;
+      let list = null;
+      let changed = false;
+      const selected = () => (p.multiple ? (Array.isArray(this.value) ? this.value : this.value === undefined ? [] : [this.value]) : this.value);
+      const close = () => {
+        if (!list) return;
+        list.remove();
+        list = null;
+        document.removeEventListener('pointerdown', outside, true);
+        if (changed && p.msgTrigger === 'close') emit(this.value);
+        changed = false;
+      };
+      const outside = (e) => {
+        if (list && !list.contains(e.target) && !box.contains(e.target)) close();
+      };
+      const pick = (o) => {
+        let v;
+        if (p.multiple) {
+          const cur = selected().slice();
+          const i = cur.findIndex((x) => String(x) === String(o.value));
+          if (i >= 0) cur.splice(i, 1);
+          else cur.push(o.value);
+          // In the order of the choices
+          v = opts.filter((x) => cur.some((c) => String(c) === String(x.value))).map((x) => x.value);
+        } else v = o.value;
+        if (p.msgTrigger === 'close') {
+          this.setValue(v, { user: true });
+          changed = true;
+        } else emit(v);
+        if (!p.multiple) close();
+        else fill();
+      };
+      let q = '';
+      const fill = () => {
+        const items = list.querySelector('.vui-dd-items');
+        items.innerHTML = '';
+        const sel = selected();
+        const has = (v) => (p.multiple ? sel.some((x) => String(x) === String(v)) : String(sel) === String(v));
+        for (const o of opts) {
+          if (q && !String(o.label).toLowerCase().includes(q.toLowerCase())) continue;
+          const it = U.el('div', 'vui-dd-item' + (has(o.value) ? ' vui-selected' : ''), items);
+          it.setAttribute('role', 'option');
+          it.innerHTML = (p.multiple ? '<span class="vui-dd-check">' + (has(o.value) ? '☑' : '☐') + '</span>' : '') + U.esc(o.label);
+          it.onclick = () => pick(o);
+        }
+        if (!items.children.length) U.el('div', 'vui-dd-none', items).textContent = 'No match';
+      };
+      const open = () => {
+        if (list || p.enabled === false) return;
+        list = U.el('div', 'vui-dd-list', this.app.root);
+        const r = box.getBoundingClientRect();
+        const root = this.app.root.getBoundingClientRect();
+        list.style.left = r.left - root.left + this.app.root.scrollLeft + 'px';
+        list.style.top = r.bottom - root.top + this.app.root.scrollTop + 2 + 'px';
+        list.style.minWidth = r.width + 'px';
+        if (p.search) {
+          const f = U.el('input', 'vui-dd-search', list);
+          f.placeholder = 'Search';
+          f.value = q;
+          f.oninput = () => {
+            q = f.value;
+            fill();
+          };
+          setTimeout(() => f.focus(), 0);
+        }
+        U.el('div', 'vui-dd-items', list);
+        fill();
+        document.addEventListener('pointerdown', outside, true);
+      };
+      this.state.close = close;
+      box.onclick = (e) => {
+        if (clear && (e.target === clear || clear.contains(e.target))) return;
+        if (list) close();
+        else open();
+      };
+      box.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          open();
+        } else if (e.key === 'Escape') close();
+      };
+      if (clear)
+        clear.onclick = (e) => {
+          e.stopPropagation();
+          emit(p.multiple ? [] : undefined);
+        };
+    },
+    value(v) {
+      const p = this.props;
+      if (this.state.s) {
+        if (v === undefined) this.state.s.selectedIndex = -1;
+        else this.state.s.value = String(v);
+        return;
+      }
+      const list = p.multiple ? (Array.isArray(v) ? v : v === undefined || v === '' ? [] : [v]) : v === undefined ? [] : [v];
+      const labels = list.map((x) => {
+        const o = this.state.opts.find((o) => String(o.value) === String(x));
+        return o ? o.label : String(x);
+      });
+      const sh = this.state.shown;
+      sh.innerHTML = '';
+      if (!labels.length) U.el('span', 'vui-dd-placeholder', sh).textContent = 'Choose';
+      else if (p.chips) for (const l of labels) U.el('span', 'vui-dd-chip', sh).textContent = l;
+      else sh.textContent = labels.join(', ');
+    },
+    destroy() {
+      if (this.state.close) this.state.close();
     },
   });
 

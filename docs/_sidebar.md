@@ -54,12 +54,15 @@
 
 * **Firmware update**
   * [Firmware](bootload_window.md)
+  * [TFTP server](tftp_server.md)
 
 * **Module Description Files (MDF)**
   * [General](mdf.md) 
 
 * **User interfaces**
   * [UI designer](uidesigner.md)
+  * [UI designer widgets](uidesigner_widgets.md)
+  * [UI designer scripting](uidesigner_scripting.md)
   * [UI designer samples](uidesigner_samples.md)
 
 * **Logging, diagnostic and debugging**

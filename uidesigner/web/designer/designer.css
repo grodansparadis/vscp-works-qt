@@ -911,3 +911,40 @@ textarea {
     display: none;
   }
 }
+
+/* Project settings: variables and extensions */
+.d-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 10px;
+}
+
+.d-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 4px 6px;
+  color: var(--d-muted, #666);
+}
+
+.d-table td {
+  padding: 3px 6px;
+  vertical-align: middle;
+}
+
+.d-table td .d-input,
+.d-table td select {
+  width: 100%;
+}
+
+.d-ext {
+  border: 1px solid var(--d-border, rgba(128, 128, 128, 0.3));
+  border-radius: 8px;
+  padding: 8px 12px 10px;
+  margin: 0 0 12px;
+}
+
+.d-ext legend {
+  font-weight: 600;
+  padding: 0 4px;
+}

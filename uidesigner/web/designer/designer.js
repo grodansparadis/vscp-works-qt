@@ -25,9 +25,15 @@
     tablet: { w: 820, h: 1180, label: 'Tablet' },
     desktop: { w: 1440, h: 900, label: 'Desktop' },
   };
-  const APP_EVENTS = ['start', 'timer', 'event', 'connect', 'disconnect', 'pageChange', 'mqtt'];
-  const PAGE_EVENTS = ['load', 'show', 'hide'];
-  const CATEGORIES = ['Layout', 'Display', 'Controls', 'Logic', 'Custom', 'Other'];
+  const APP_EVENTS = ['start', 'timer', 'event', 'connect', 'disconnect', 'pageChange', 'mqtt', 'varChange', 'keyDown', 'keyUp', 'resize', 'visibility', 'network', 'error', 'unload'];
+  const PAGE_EVENTS = ['load', 'show', 'hide', 'keyDown', 'keyUp', 'resize'];
+  // The app events of the extensions the project has switched on
+  const appEvents = () => {
+    const extra = [];
+    for (const [name, d] of Object.entries(VscpUI.extensions || {})) if (((S.project.extensions || {})[name] || {}).enabled) for (const e of d.events || []) if (!extra.includes(e)) extra.push(e);
+    return APP_EVENTS.concat(extra);
+  };
+  const CATEGORIES = ['Layout', 'Display', 'Controls', 'Science', 'Logic', 'Custom', 'Other'];
 
   // ---------------------------------------------------------------------------
   // Storage: the VSCP Works server, or the browser when there is none
@@ -1204,6 +1210,7 @@
   function sourceSummary(s) {
     if (!s || !s.mode || s.mode === 'none') return 'No data';
     if (s.mode === 'widget') return 'Output ' + (s.output || 'value') + ' of ' + (s.widget || '?');
+    if (s.mode === 'var') return 'Variable ' + (s.name || '?');
     const parts = [];
     if (s.vscpClass !== '' && s.vscpClass != null) {
       const cn = ev.className(s.vscpClass).replace(/^CLASS[12]\./, '');
@@ -1301,6 +1308,7 @@
             { value: 'none', label: 'Nothing' },
             { value: 'vscp', label: 'VSCP events' },
             { value: 'widget', label: 'An output of another widget' },
+            { value: 'var', label: 'A variable (ui.vars)' },
           ],
           s.mode,
           (v) => {
@@ -1360,6 +1368,14 @@
         if (s.value === 'expr')
           field(b, 'Expression', input('textarea', s.expr || 'm ? m.value * 1000 : undefined', (v) => (s.expr = v), { rows: 2 }), 'JavaScript with event, data (the bytes) and m (the measurement); undefined is ignored', true);
         U.el('p', 'd-hint', b).textContent = 'Empty fields match any value. Measurements of Level II (classes 1040 and 1060) and of Level I over Level II (512 and up) are understood too.';
+      } else if (s.mode === 'var') {
+        const names = (S.project.variables || []).map((v) => v.name).filter(Boolean);
+        const list = U.el('datalist', '', b);
+        list.id = 'd-var-names';
+        for (const n of names) U.el('option', '', list).value = n;
+        const i = input('text', s.name || '', (v) => (s.name = v.trim()), { placeholder: 'name' });
+        i.setAttribute('list', 'd-var-names');
+        field(b, 'Variable', i, 'The widget shows the variable and follows its changes. Declare variables in Project settings, Variables, or set them in scripts (ui.vars.name = ...)');
       } else if (s.mode === 'widget') {
         const ws = allWidgets()
           .map((x) => x.w)
@@ -1383,6 +1399,7 @@
         dlg.close();
         if (s.mode === 'none') return done(null);
         if (s.mode === 'widget') return done({ mode: 'widget', widget: s.widget, output: s.output || 'value' });
+        if (s.mode === 'var') return done(s.name ? { mode: 'var', name: s.name } : null);
         const out = { mode: 'vscp' };
         for (const k of ['conn', 'vscpClass', 'vscpType', 'guid', 'index', 'zone', 'subzone', 'unit', 'value', 'byte', 'expr']) if (s[k] !== undefined && s[k] !== '') out[k] = s[k];
         done(out);
@@ -1481,14 +1498,17 @@
 
   function objectsForCode() {
     const pg = page();
-    const list = [{ kind: 'app', id: '', label: '(App)', events: APP_EVENTS }];
+    const list = [
+      { kind: 'general', id: '', label: '(General)', events: ['declarations'] },
+      { kind: 'app', id: '', label: '(App)', events: appEvents() },
+    ];
     list.push({ kind: 'page', id: pg.id, label: '(Page) ' + pg.name, events: PAGE_EVENTS });
     for (const w of pg.widgets) list.push({ kind: 'widget', id: w.id, label: w.name, events: defOf(w).events });
     return list;
   }
 
   function scriptsOf(obj) {
-    if (obj.kind === 'app') return (S.project.scripts = S.project.scripts || {});
+    if (obj.kind === 'app' || obj.kind === 'general') return (S.project.scripts = S.project.scripts || {});
     if (obj.kind === 'page') {
       const p = S.project.pages.find((x) => x.id === obj.id);
       return (p.scripts = p.scripts || {});
@@ -1521,6 +1541,37 @@
     alarm: 'The alarm starts (value, args.state)',
     clear: 'The alarm ends (value)',
     menu: 'The menu button is clicked',
+    declarations: 'Functions and module variables for all scripts: function name() {...} can be called by name from every script and from "On click"',
+    varChange: 'A variable changed (args.name, value, args.old)',
+    keyDown: 'A key went down (args.key, args.code, args.shift: 1 Shift, 2 Ctrl, 4 Alt); return false to stop it',
+    keyUp: 'A key went up (args.key, args.code, args.shift)',
+    keyPress: 'A character key (args.key); return false to stop it',
+    resize: 'The size changed (args.width, args.height)',
+    visibility: 'The browser tab was hidden or shown again (value: true when visible)',
+    network: 'The network went away or came back (value: true when online)',
+    error: 'A script failed (args.message, args.where)',
+    unload: 'The interface is closed or reloaded',
+    dblClick: 'Double-clicked (args.x, args.y)',
+    mouseDown: 'A mouse button or finger went down (args.x, args.y, args.button: 1 left, 2 right, 4 middle, args.shift)',
+    mouseUp: 'A mouse button or finger went up (args.x, args.y, args.button)',
+    mouseMove: 'The pointer moved over the widget (args.x, args.y)',
+    mouseEnter: 'The pointer came over the widget',
+    mouseLeave: 'The pointer left the widget',
+    gotFocus: 'The widget got the keyboard focus',
+    lostFocus: 'The widget lost the keyboard focus',
+    run: 'The work of the task; may use await, and self.sleep(ms) to wait (it ends when the task is stopped)',
+    done: 'The task has stopped (value: the number of runs)',
+    consent: 'The user answered the cookie banner (args.consent)',
+    login: 'A user logged in (args.user, args.roles)',
+    logout: 'The user logged out (args.user, args.reason)',
+    loginFailed: 'A wrong password or PIN code (args.user)',
+    file: 'A file was chosen (value: the content, args.name, args.size)',
+    rowClick: 'A row was clicked (args.row)',
+    buttonClick: 'A button in a row was clicked (args.row, args.column)',
+    confirm: 'Confirmed (value: the input)',
+    dismiss: 'Closed with the button',
+    timeout: 'Closed after the time',
+    spoken: 'The text has been said',
   };
 
   function openCode(target) {
@@ -1869,6 +1920,8 @@ VscpUI.widget('bigvalue', {
       ['general', 'General'],
       ['theme', 'Theme'],
       ['layout', 'Layout'],
+      ['variables', 'Variables'],
+      ['extensions', 'Extensions'],
       ['custom', 'Custom widgets'],
     ];
     const set = (obj, k, v, keyed, what) => {
@@ -1917,6 +1970,10 @@ VscpUI.widget('bigvalue', {
             l.cols = Object.assign({}, l.cols, { [d]: U.clamp(U.int(v, s.cols[d]), 1, 24) });
             changed('layout');
           }));
+      } else if (t === 'variables') {
+        renderVariables(body);
+      } else if (t === 'extensions') {
+        renderExtensions(body, () => show('extensions'));
       } else if (t === 'custom') {
         renderCustom(body);
       }
@@ -1929,6 +1986,132 @@ VscpUI.widget('bigvalue', {
     }
     show(tab || 'general');
     dlg.button('Close', dlg.close, 'd-btn-primary');
+  }
+
+  // Project variables: ui.vars.<name> in scripts, vars.<name> in event data,
+  // ${vars.<name>} in texts, and a data source of widgets
+  function renderVariables(body) {
+    const p = S.project;
+    p.variables = p.variables || [];
+    U.el('p', 'd-hint', body).innerHTML =
+      'Variables are values for the whole interface: <code>ui.vars.level</code> in scripts, <code>vars.level</code> in the data of events, <code>${vars.level}</code> in texts, and the data source of widgets. ' +
+      'They can be kept between visits, in the browser storage or in a cookie (with the cookie extension, only after consent).';
+    const tbl = U.el('table', 'd-table', body);
+    const head = U.el('tr', '', U.el('thead', '', tbl));
+    for (const h of ['Name', 'Value at start', 'Kept', 'Days (cookie)', '']) U.el('th', '', head).textContent = h;
+    const tb = U.el('tbody', '', tbl);
+    const KEEP = [
+      { value: 'none', label: 'not kept' },
+      { value: 'session', label: 'until the tab closes' },
+      { value: 'local', label: 'in the browser' },
+      { value: 'cookie', label: 'in a cookie' },
+    ];
+    const draw = () => {
+      tb.innerHTML = '';
+      p.variables.forEach((v, i) => {
+        const tr = U.el('tr', '', tb);
+        const cell = (el) => U.el('td', '', tr).appendChild(el);
+        const name = input('text', v.name, (x) => {
+          willChange('var' + i);
+          v.name = x.trim().replace(/[^\w$]/g, '_');
+          changed('none');
+        });
+        name.className = 'd-input';
+        cell(name);
+        const init = input('text', v.initial == null ? '' : v.initial, (x) => {
+          willChange('vari' + i);
+          v.initial = x;
+          changed('none');
+        }, { placeholder: '0, text, true, [1,2]' });
+        init.className = 'd-input';
+        cell(init);
+        cell(selectBox(KEEP, v.persist || 'none', (x) => {
+          willChange();
+          v.persist = x;
+          changed('none');
+          draw();
+        }));
+        const days = input('number', v.days == null ? 365 : v.days, (x) => {
+          willChange('vard' + i);
+          v.days = Number(x);
+          changed('none');
+        });
+        days.className = 'd-input';
+        days.style.width = '80px';
+        days.disabled = v.persist !== 'cookie';
+        cell(days);
+        const del = U.el('button', 'd-btn d-btn-small', U.el('td', '', tr));
+        del.type = 'button';
+        del.textContent = 'Remove';
+        del.onclick = () => {
+          willChange();
+          p.variables.splice(i, 1);
+          changed('none');
+          draw();
+        };
+      });
+    };
+    draw();
+    const add = U.el('button', 'd-btn', body);
+    add.type = 'button';
+    add.textContent = 'Add variable';
+    add.onclick = () => {
+      willChange();
+      let n = 1;
+      while (p.variables.some((v) => v.name === 'var' + n)) n++;
+      p.variables.push({ name: 'var' + n, initial: '0', persist: 'none' });
+      changed('none');
+      draw();
+    };
+  }
+
+  // Extensions: switched on per project, with their settings
+  function renderExtensions(body, redraw) {
+    const p = S.project;
+    p.extensions = p.extensions || {};
+    const list = Object.values(VscpUI.extensions || {});
+    U.el('p', 'd-hint', body).innerHTML =
+      'An extension adds functions for scripts (<code>ui.ext.name</code>) and for "On click" (<code>name.function</code>). Custom widgets can add extensions with <code>VscpUI.extension(name, definition)</code>.';
+    if (!list.length) U.el('p', 'd-hint', body).textContent = 'No extensions are loaded.';
+    for (const d of list) {
+      const cfg = (p.extensions[d.name] = p.extensions[d.name] || { enabled: false });
+      const box = U.el('fieldset', 'd-ext', body);
+      const lg = U.el('legend', '', box);
+      const cb = input('checkbox', !!cfg.enabled, (v) => {
+        willChange();
+        cfg.enabled = v;
+        changed('none');
+        redraw();
+      });
+      lg.appendChild(cb);
+      lg.append(' ' + d.title + ' (' + d.name + ')');
+      U.el('p', 'd-hint', box).textContent = d.description || '';
+      if (!cfg.enabled) continue;
+      for (const sp of d.settings || []) {
+        const val = cfg[sp.name] !== undefined ? cfg[sp.name] : sp.default;
+        const set = (v, keyed) => {
+          willChange(keyed ? 'ext:' + d.name + ':' + sp.name : null);
+          cfg[sp.name] = v;
+          changed('none');
+        };
+        let el;
+        if (sp.type === 'bool') el = input('checkbox', val, (v) => set(v));
+        else if (sp.type === 'number') el = input('number', val, (v) => set(v === '' ? '' : Number(v), true));
+        else if (sp.type === 'select') el = selectBox(sp.options, val, (v) => set(v));
+        else if (sp.type === 'textarea') el = input('textarea', val, (v) => set(v, true), { rows: 4 });
+        else el = input('text', val, (v) => set(v, true));
+        field(box, sp.label, el, sp.hint, sp.type === 'textarea');
+      }
+      if (typeof d.designer === 'function')
+        d.designer(box, cfg, {
+          set: (k, v) => {
+            willChange();
+            cfg[k] = v;
+            changed('none');
+          },
+          refresh: redraw,
+        });
+    }
   }
 
   function renderCustom(body) {
@@ -2086,6 +2269,9 @@ VscpUI.widget('bigvalue', {
     'vscpui/vscpui-core.js',
     'vscpui/vscpui-conn.js',
     'vscpui/vscpui-widgets.js',
+    'vscpui/vscpui-dashboard.js',
+    'vscpui/vscpui-science.js',
+    'vscpui/vscpui-ext.js',
     'lib/uplot/uPlot.iife.min.js',
     'lib/uplot/uPlot.min.css',
     'lib/uplot/LICENSE',
@@ -2192,6 +2378,9 @@ VscpUI.widget('bigvalue', {
       '"><link rel="stylesheet" href="vscpui/vscpui.css"></head><body class="vui-root"><script src="vscpui/vscpui-core.js"></scr' +
       'ipt><script src="vscpui/vscpui-conn.js"></scr' +
       'ipt><script src="vscpui/vscpui-widgets.js"></scr' +
+      'ipt><script src="vscpui/vscpui-dashboard.js"></scr' +
+      'ipt><script src="vscpui/vscpui-science.js"></scr' +
+      'ipt><script src="vscpui/vscpui-ext.js"></scr' +
       'ipt><script>' +
       appJs(S.project).replace(/<\/script/gi, '<\\/script') +
       '</scr' +

@@ -42,14 +42,21 @@ Which layout is used is decided by the width of the browser window: up to 599 pi
 | Layout | Group | A titled frame |
 | Layout | Divider | A line, with an optional heading, between parts of a page |
 | Layout | Page link | A button that goes to a page, back, forward, or opens the menu |
+| Layout | Spacer | An empty cell, to keep a place free in the layout |
 | Display | Text | Text with values (`Temperature ${value} °C`, with the decimals set in `Decimals`) |
-| Display | Label and value | A label with a value at the right, with unit and decimals |
+| Display | Label and value | A label and a value, with unit, decimals or SI prefixes, and five layouts |
 | Display | HTML | Your own HTML, with values |
 | Display | Image | A picture, or a picture for each value (on/off) |
 | Display | Indicator | A LED with colours for on and off or for value levels |
 | Display | Clock | Digital or analog clock |
-| Display | Gauge | Arc, half circle, donut, linear bar or tank, with colours by value |
-| Display | Chart | A time chart with one or more series (line, area, step, bars, points), each with its own data source |
+| Display | Gauge | Arc, half circle, 3/4 circle, donut, linear bar, tank, tile or battery, rounded or with a needle, with coloured segments |
+| Display | Chart | A time chart with one or more series (line, area, step, bars, points or scatter), each with its own data source |
+| Display | Pie chart | Several values as the slices of a pie or doughnut, with the total in the middle |
+| Display | Table | Rows from events or scripts, with typed columns (text, number, tick, progress, sparkline, button ...), a unique key, pages, search and row selection |
+| Display | Markdown | Text in markdown, with values |
+| Display | Progress | A progress bar from 0 to 100 % |
+| Display | Notification | A message box at a corner of the screen, with close and confirm buttons and an input field (no place on the page) |
+| Display | Audio | Plays a sound, or says a text aloud (text to speech) |
 | Display | Map | Markers placed from positions in events, with a trail and follow mode |
 | Display | Event log | A list of the latest events that match a filter |
 | Display | Value tile | A big value with unit and trend arrow, a sparkline of the latest values, and colours by value |
@@ -64,14 +71,24 @@ Which layout is used is decided by the width of the browser window: up to 599 pi
 | Controls | Button group | A row of buttons for choosing one value (off/low/high) |
 | Controls | Switch | On/off switch that sends an event for on and one for off, and shows the state from incoming events |
 | Controls | Slider | Sends a level while dragged or when released |
-| Controls | Input field | Text or number entry |
-| Controls | Drop-down | A list of choices; sends the value of the choice (CLASS1.CONTROL SET_PRESET by default) |
+| Controls | Input field | Text, number, e-mail, date, time, colour and other entry, with an icon and a clear button |
+| Controls | Radio group | Choices as radio buttons, in one or more columns |
+| Controls | Form | Several fields (text, number, check box, switch, drop-down, date ...) sent together on submit |
+| Controls | File input | Lets the user choose a file and gives it to a script |
+| Controls | Drop-down | A list of choices; sends the value of the choice (CLASS1.CONTROL SET_PRESET by default). Can allow more than one choice, show them as chips, and search |
 | Controls | Stepper | − and + buttons that step a value between limits and send it after the last press |
 | Controls | Knob | A rotary knob that sends a level when released |
 | Controls | Colour picker | Quick colours and a colour picker; sends `r`, `g` and `b` |
 | Controls | Keypad | A PIN pad that sends the code when it is complete or OK is pressed |
 | Controls | Thermostat | The current temperature and a set point with − and +; sends CLASS1.SETVALUEZONE temperature |
-| Logic | Statistics | Minimum, maximum, average, sum, count and last value of its input |
+| Science | XY plot | One value against another, with a curve fit (linear, quadratic, cubic, exponential, logarithmic, power), the equation and R² |
+| Science | Histogram | How often values occur, in bins or per value, with mean, standard deviation and a normal curve |
+| Science | Spectrum (FFT) | The frequencies in a signal, with the peak frequency |
+| Science | Polar plot | Values by direction: points, a line, or a wind rose |
+| Science | Heat map | Values over time as coloured cells, or a matrix such as the 8 × 8 pixels of a thermal sensor |
+| Science | Oscilloscope | A signal on a screen with a trigger, single sweep and measurements |
+| Science | Scientific value | A value with SI prefixes or in scientific notation, with mean, standard deviation, minimum and maximum |
+| Logic | Statistics | Minimum, maximum, average, sum, count, last value, standard deviation and median of its input |
 | Logic | Alarm | Goes active above a high level or below a low level, with hysteresis, and can send events for alarm and clear |
 | Logic | Calculation | A JavaScript expression of its inputs |
 | Logic | Timer | Ticks at an interval; start, stop, reset |
@@ -89,6 +106,8 @@ The Bar gauge, Value table and Bar chart take a list of values, each with a labe
 
 Every visual widget also has the common properties: frame, title, colours, font size, tooltip, CSS class, layer, visible and enabled.
 
+The Display, Controls and Science widgets are described in more detail in [UI designer widgets](uidesigner_widgets.md), with their properties, and with the Node-RED Dashboard 2 widget each one matches.
+
 The chart uses [uPlot](https://github.com/leeoniya/uPlot) (MIT) and the map uses [Leaflet](https://leafletjs.com) (BSD 2-clause) with OpenStreetMap tiles. Both come with the exported site and are loaded only by pages that use them.
 
 ## Data sources
@@ -104,6 +123,7 @@ Widgets that show values have a **Data source**. Click it to choose where the va
   * `whole event`: the event object.
   * `expression`: a JavaScript expression of `event`, `data` (the data bytes) and `m` (the decoded measurement), for example `m.value * 1.8 + 32` or `(data[1] << 8) | data[2]`.
 * **Widget output.** The output of another widget, for example the `max` of a Statistics widget, or the `active` state of an Alarm.
+* **Variable.** A variable of the project (`ui.vars`). The widget follows its changes. See [Variables](uidesigner_scripting.md#variables).
 
 Several widgets can listen to the same event. Incoming values are drawn at most once per screen frame, so pages stay fast also with many events a second.
 
@@ -115,7 +135,7 @@ The data is a comma-separated list of values. Each value can be an expression wi
 
 ## Scripts
 
-Click `Code` (or double-click a widget) to open the code window. As in Visual Basic, pick the object at the top left, the widget, a page or `(App)`, and the event at the top right. Then write the code that runs when that event happens. Events that have code are marked with ●. `Insert` adds the names of widgets, their properties and actions, and the `ui` functions. `Check` checks the syntax.
+Click `Code` (or double-click a widget) to open the code window. As in Visual Basic, pick the object at the top left (a widget, a page, `(App)` or `(General)`), and the event at the top right. Then write the code that runs when that event happens. Events that have code are marked with ●. `Insert` adds the names of widgets, their properties and actions, and the `ui` functions. `Check` checks the syntax.
 
 ```js
 // Switch "livingRoom", event "on"
@@ -141,6 +161,8 @@ The names you can use in a script:
 | `args` | All arguments of the event |
 | `ui` | The application, see below |
 
+Every widget shown on a page also has the events `load`, `unload`, `click`, `dblClick`, `mouseDown`, `mouseUp`, `mouseMove`, `mouseEnter`, `mouseLeave`, `gotFocus`, `lostFocus`, `keyDown`, `keyUp`, `keyPress` and `resize`, and an **On click** property. On click can show a page, call a function, or set a variable without code. Scripts that use `await` run in the background. `(General)` holds your own functions. [UI designer scripting](uidesigner_scripting.md) has all of this, with timers, variables kept in cookies, and the cookies and security extensions.
+
 Every widget has `show()`, `hide()`, `enable()`, `disable()`, `send(property)` (sends the event of that property) and `element()` (its HTML element). Its properties can be read and set by name. Its own actions are listed below.
 
 | Widget | Events | Actions | Outputs |
@@ -156,7 +178,8 @@ Every widget has `show()`, `hide()`, `enable()`, `disable()`, `send(property)` (
 | Statistics | change, data | reset | min, max, avg, sum, count, last |
 | Alarm | alarm, clear, data | | active, state, value |
 | Calculation | change, data | | result |
-| Timer | tick | start, stop, reset | tick |
+| Timer (continuous or one-shot) | tick | start(ms), stop, reset, restart(ms) | tick |
+| Background task | run (may use await), done | start, stop, sleep(ms) | running, runs |
 | Variable | change, data | | value |
 | Page link | click | | |
 | Value tile, State text, Compass, Battery, Web view | data | | |
@@ -175,7 +198,7 @@ Every widget has `show()`, `hide()`, `enable()`, `disable()`, `send(property)` (
 | Logic gate | true, false, change, data | | result |
 | Schedule | time | | value |
 
-Pages have the events `load` (the first time it is shown), `show` and `hide`. `(App)` has `start`, `timer` (at the interval set in `Settings/General`), `event` (every incoming event), `connect`, `disconnect`, `pageChange` and `mqtt` (every MQTT message, with `args.topic` and the text in `value`).
+Pages have the events `load` (the first time it is shown), `show`, `hide`, `keyDown`, `keyUp` and `resize`. `(App)` has `start`, `timer` (at the interval set in `Settings/General`), `event` (every incoming event), `connect`, `disconnect`, `pageChange`, `mqtt` (every MQTT message, with `args.topic` and the text in `value`), `varChange`, `keyDown`, `keyUp`, `resize`, `visibility`, `network`, `error` and `unload`.
 
 The `ui` object:
 
@@ -190,7 +213,13 @@ The `ui` object:
 | `ui.toast(text, kind)` | A short message at the bottom of the screen (`info`, `warn` or `error`) |
 | `ui.log(...)` | A message in the browser console (and in the designer's console) |
 | `ui.store.get(key, default)`, `ui.store.set(key, value)` | Values kept in the browser between visits |
-| `ui.vars` | An object for your own values, shared by all scripts |
+| `ui.vars` | The variables, shared by all scripts; declared ones can be kept in the browser or a cookie |
+| `ui.variables` | `save()`, `load()`, `reset()` and `list()` of the variables |
+| `ui.after(ms, fn)`, `ui.every(ms, fn)` | A one-shot or a repeating timer, with `stop()` and `restart(ms)` |
+| `await ui.sleep(ms)`, `await ui.waitFor(filter, ms)` | Wait, or wait for the next matching VSCP event |
+| `await ui.compute(fn, ...args)` | Run a calculation in a web worker |
+| `ui.fn`, `ui.call('name', ...)` | The functions of `(General)` |
+| `ui.ext` | The extensions that are on: `ui.ext.cookies`, `ui.ext.security` |
 | `ui.page`, `ui.device`, `ui.project` | The current page, `phone`/`tablet`/`desktop`, and the project |
 | `ui.vscp`, `ui.util` | Helpers: GUID and data encoding, number formatting |
 
@@ -274,3 +303,4 @@ Everything the designer saves is in the VSCP Works share folder (on Linux `~/.lo
 
 The designer and its API answer only requests from this computer, made to `127.0.0.1` with the designer's own address. Web pages of other sites cannot use them. The network preview serves the preview pages only, never the designer or the project files. The export can write only to a folder you give as a full path, not to the home or root folder itself.
 
+The **security** extension (`Settings/Extensions`) can protect pages and widgets of an exported interface with users, roles and passwords. It locks the interface in the browser only. Protect the connection and the web server too, see [UI designer scripting](uidesigner_scripting.md#security-users-roles-and-passwords).

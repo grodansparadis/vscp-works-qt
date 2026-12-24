@@ -567,7 +567,7 @@ body {
 }
 
 .vui-btngroup-btn.vui-selected {
-  background: var(--vui-primary);
+  background: var(--vui-sel, var(--vui-primary));
   color: var(--vui-on-primary);
 }
 
@@ -593,7 +593,7 @@ body {
   width: 44px;
   height: 24px;
   border-radius: 12px;
-  background: var(--vui-track);
+  background: var(--vui-sw-off, var(--vui-track));
   position: relative;
   transition: background 0.15s;
   flex: none;
@@ -613,7 +613,7 @@ body {
 }
 
 .vui-switch input:checked + .vui-switch-track {
-  background: var(--vui-primary);
+  background: var(--vui-sw-on, var(--vui-primary));
 }
 
 .vui-switch input:checked + .vui-switch-track::after {
@@ -1598,4 +1598,1122 @@ body {
 .vui-thermo-set-val {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- gauge: Node-RED Dashboard 2 types and styles */
+
+.vui-g-seg {
+  fill: none;
+  stroke-linecap: butt;
+}
+
+.vui-g-needle {
+  fill: var(--vui-text);
+  transition: transform 0.4s ease;
+}
+
+.vui-gauge-icon {
+  font-size: 12px;
+  fill: var(--vui-muted);
+}
+
+.vui-gauge-tile {
+  position: relative;
+  border-radius: calc(var(--vui-radius) - 2px);
+  margin: -4px;
+  padding: 4px 8px;
+  transition: background 0.4s;
+}
+
+.vui-gauge-tile.vui-gauge-tile-on,
+.vui-gauge-tile.vui-gauge-tile-on .vui-gauge-label {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.vui-gauge-tile .vui-gauge-label {
+  position: absolute;
+  font-size: 12px;
+  max-width: 90%;
+}
+
+.vui-gauge-tile-top-left .vui-gauge-label { top: 4px; left: 8px; }
+.vui-gauge-tile-top-right .vui-gauge-label { top: 4px; right: 8px; }
+.vui-gauge-tile-bottom-left .vui-gauge-label { bottom: 4px; left: 8px; }
+.vui-gauge-tile-bottom-right .vui-gauge-label { bottom: 4px; right: 8px; }
+
+.vui-gauge-tile-value {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vui-gauge-batt {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  padding: 4px 0;
+}
+
+.vui-gauge-batt-body {
+  flex: 1;
+  height: 100%;
+  max-height: 80px;
+  border: 3px solid var(--vui-muted);
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+
+.vui-gauge-batt-body .vui-gauge-fill {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  border-radius: 4px;
+  transition: width 0.4s ease, background 0.4s;
+}
+
+.vui-gauge-batt-body .vui-gauge-value {
+  position: relative;
+  font-weight: 600;
+  font-size: 1.2em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px var(--vui-surface), 0 0 6px var(--vui-surface);
+}
+
+.vui-gauge-batt-tip {
+  width: 6px;
+  height: 30%;
+  min-height: 10px;
+  background: var(--vui-muted);
+  border-radius: 0 3px 3px 0;
+}
+
+/* ---- button, button group, switch, slider and input: Node-RED options */
+
+.vui-btn-icon-right {
+  flex-direction: row-reverse;
+}
+
+.vui-content.vui-btngroup-wrap {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.vui-btngroup-wrap .vui-btngroup-label {
+  align-self: center;
+  white-space: nowrap;
+}
+
+.vui-btngroup-wrap .vui-btngroup {
+  flex: 1;
+  min-height: 0;
+}
+
+.vui-btngroup-label {
+  color: var(--vui-muted);
+  font-size: 0.9em;
+}
+
+.vui-btngroup.vui-btngroup-rect {
+  border-radius: 4px;
+}
+
+.vui-switch-hold {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  cursor: pointer;
+}
+
+div.vui-switch {
+  cursor: default;
+}
+
+.vui-switch-left {
+  justify-content: flex-start;
+}
+
+.vui-switch-left-reversed {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+
+.vui-switch-spread-reversed {
+  flex-direction: row-reverse;
+}
+
+.vui-switch-icon {
+  font-size: 1.6em;
+  line-height: 1;
+  min-width: 1.2em;
+  text-align: center;
+  color: var(--vui-muted);
+}
+
+.vui-switch-hold input:focus-visible + .vui-switch-icon {
+  outline: 2px solid var(--vui-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.vui-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vui-slider-track-wrap {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  display: flex;
+}
+
+.vui-slider-icon {
+  color: var(--vui-muted);
+  font-size: 1.2em;
+}
+
+.vui-slider-field {
+  width: 5.5em;
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--vui-border);
+  background: var(--vui-bg);
+  color: var(--vui-text);
+}
+
+.vui-slider-ticks {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 0;
+  pointer-events: none;
+}
+
+.vui-slider-ticks span {
+  position: absolute;
+  top: 6px;
+  width: 1px;
+  height: 5px;
+  background: var(--tick-color, var(--vui-muted));
+  opacity: 0.6;
+}
+
+.vui-slider-ticks-drag,
+.vui-slider-bubble-drag {
+  visibility: hidden;
+}
+
+.vui-dragging .vui-slider-ticks-drag,
+.vui-dragging .vui-slider-bubble-drag {
+  visibility: visible;
+}
+
+.vui-slider-bubble {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  background: var(--vui-range-fill, var(--vui-primary));
+  color: var(--vui-on-primary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 8px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.vui-slider-vertical .vui-slider-row {
+  flex-direction: column-reverse;
+  flex: 1;
+  min-height: 0;
+}
+
+.vui-slider-vertical .vui-slider-track-wrap {
+  flex: 1;
+  justify-content: center;
+}
+
+.vui-slider-vertical .vui-slider-ticks,
+.vui-slider-vertical .vui-slider-bubble {
+  display: none;
+}
+
+.vui-slider input.vui-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--vui-range-fill, var(--vui-primary)) 0 var(--vui-pct, 0%),
+    var(--vui-range-track, var(--vui-track)) var(--vui-pct, 0%) 100%
+  );
+  margin: 10px 0;
+}
+
+.vui-slider input.vui-range-flip {
+  background: linear-gradient(
+    to right,
+    var(--vui-range-track, var(--vui-track)) 0 var(--vui-pct, 0%),
+    var(--vui-range-fill, var(--vui-primary)) var(--vui-pct, 0%) 100%
+  );
+}
+
+.vui-slider input.vui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--vui-range-thumb, var(--vui-range-fill, var(--vui-primary)));
+  border: 2px solid var(--vui-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.vui-slider input.vui-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--vui-range-thumb, var(--vui-range-fill, var(--vui-primary)));
+  border: 2px solid var(--vui-surface);
+}
+
+.vui-input-box {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 6px;
+}
+
+.vui-input-icon-right {
+  flex-direction: row-reverse;
+}
+
+.vui-input-icon {
+  color: var(--vui-muted);
+  font-size: 1.2em;
+}
+
+.vui-input-box input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vui-input-clear {
+  position: absolute;
+  right: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--vui-muted);
+  font-size: 1.2em;
+  cursor: pointer;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.vui-input-icon-right .vui-input-clear {
+  right: calc(6px + 1.6em);
+}
+
+/* Label and value: the layouts of Node-RED's ui-text */
+.vui-label-row-left,
+.vui-label-row-center,
+.vui-label-row-right {
+  flex-direction: row !important;
+  align-items: center;
+}
+.vui-label-row-left { justify-content: flex-start; }
+.vui-label-row-center { justify-content: center; }
+.vui-label-row-right { justify-content: flex-end; }
+.vui-label-col-center { align-items: center; text-align: center; }
+
+/* Drop-down with its own list */
+.vui-dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 34px;
+  flex: 1;
+  min-width: 0;
+}
+
+.vui-dd-value {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vui-dd-placeholder {
+  color: var(--vui-muted);
+}
+
+.vui-dd-chip {
+  background: color-mix(in srgb, var(--vui-primary) 18%, var(--vui-surface));
+  color: var(--vui-text);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 0.9em;
+}
+
+.vui-dd-arrow {
+  color: var(--vui-muted);
+}
+
+.vui-dd-clear {
+  border: 0;
+  background: transparent;
+  color: var(--vui-muted);
+  font-size: 1.15em;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.vui-dd-list {
+  position: absolute;
+  z-index: 1000;
+  background: var(--vui-surface);
+  color: var(--vui-text);
+  border: 1px solid var(--vui-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  max-height: 260px;
+  overflow: auto;
+  padding: 4px;
+  font-family: var(--vui-font);
+}
+
+.vui-dd-search {
+  width: 100%;
+  font: inherit;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--vui-border);
+  background: var(--vui-bg);
+  color: var(--vui-text);
+}
+
+.vui-dd-item {
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.vui-dd-item:hover {
+  background: var(--vui-track);
+}
+
+.vui-dd-item.vui-selected {
+  color: var(--vui-primary);
+  font-weight: 600;
+}
+
+.vui-dd-none {
+  padding: 7px 10px;
+  color: var(--vui-muted);
+}
+
+/* ---- radio group, form, table, markdown (vscpui-dashboard.js) */
+
+.vui-radio {
+  justify-content: flex-start !important;
+  gap: 6px;
+}
+
+.vui-radio-label,
+.vui-form-label,
+.vui-table-label {
+  color: var(--vui-muted);
+  font-weight: 600;
+}
+
+.vui-radio-grid {
+  display: grid;
+  gap: 6px 12px;
+}
+
+.vui-radio-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 28px;
+}
+
+.vui-radio-item input {
+  accent-color: var(--vui-primary);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.vui-form-wrap {
+  justify-content: flex-start !important;
+  overflow: auto;
+  gap: 8px;
+}
+
+.vui-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 14px;
+}
+
+.vui-form-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vui-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--vui-muted);
+  font-size: 13px;
+}
+
+.vui-form-row input,
+.vui-form-row select,
+.vui-form-row textarea {
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--vui-border);
+  background: var(--vui-bg);
+  color: var(--vui-text);
+  min-width: 0;
+}
+
+.vui-form-row textarea {
+  resize: vertical;
+}
+
+.vui-form-checkbox,
+.vui-form-switch {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vui-form-checkbox input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--vui-primary);
+}
+
+.vui-form-color input {
+  padding: 2px;
+  height: 34px;
+}
+
+.vui-form-buttons {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.vui-form-buttons .vui-btn {
+  width: auto;
+  height: auto;
+}
+
+.vui-table-wrap {
+  justify-content: flex-start !important;
+  gap: 6px;
+}
+
+.vui-table-search {
+  font: inherit;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--vui-border);
+  background: var(--vui-bg);
+  color: var(--vui-text);
+}
+
+.vui-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.vui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.vui-table th {
+  position: sticky;
+  top: 0;
+  background: var(--vui-surface);
+  color: var(--vui-muted);
+  font-weight: 600;
+  text-align: left;
+  font-size: 12px;
+  border-bottom: 1px solid var(--vui-border);
+  padding: 6px 8px;
+  z-index: 1;
+}
+
+.vui-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--vui-grid);
+  vertical-align: middle;
+}
+
+.vui-table tbody tr:hover {
+  background: var(--vui-grid);
+}
+
+.vui-table tr.vui-selected {
+  background: color-mix(in srgb, var(--vui-primary) 15%, transparent);
+}
+
+.vui-table-empty {
+  color: var(--vui-muted);
+  text-align: center;
+}
+
+.vui-table-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--vui-border);
+  vertical-align: middle;
+}
+
+.vui-table-tick { color: #2e9e4f; font-weight: 700; }
+.vui-table-cross { color: #d9302c; font-weight: 700; }
+
+.vui-table-progress {
+  display: inline-block;
+  width: 100%;
+  min-width: 50px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--vui-track);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.vui-table-progress span {
+  display: block;
+  height: 100%;
+  background: var(--vui-primary);
+}
+
+.vui-spark {
+  width: 70px;
+  height: 20px;
+  vertical-align: middle;
+  fill: var(--vui-primary);
+  stroke: var(--vui-primary);
+}
+
+.vui-spark polyline {
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.vui-spark rect {
+  stroke: none;
+}
+
+.vui-table-img {
+  max-height: 32px;
+  max-width: 80px;
+  vertical-align: middle;
+}
+
+.vui-table-btn {
+  width: auto;
+  height: auto;
+  min-height: 26px;
+  padding: 0 10px;
+}
+
+.vui-table-pager {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  color: var(--vui-muted);
+  font-size: 12px;
+}
+
+.vui-table-page {
+  font: inherit;
+  border: 1px solid var(--vui-border);
+  background: var(--vui-surface);
+  color: var(--vui-text);
+  border-radius: 6px;
+  padding: 2px 9px;
+  cursor: pointer;
+}
+
+.vui-markdown {
+  justify-content: flex-start !important;
+  overflow: auto;
+  line-height: 1.45;
+}
+
+.vui-markdown > :first-child { margin-top: 0; }
+.vui-markdown > :last-child { margin-bottom: 0; }
+.vui-markdown h1, .vui-markdown h2, .vui-markdown h3 { margin: 0.6em 0 0.35em; line-height: 1.2; }
+.vui-markdown h1 { font-size: 1.5em; }
+.vui-markdown h2 { font-size: 1.25em; }
+.vui-markdown h3 { font-size: 1.1em; }
+.vui-markdown p { margin: 0.45em 0; }
+.vui-markdown ul, .vui-markdown ol { margin: 0.4em 0; padding-left: 1.4em; }
+.vui-markdown code { background: var(--vui-track); border-radius: 4px; padding: 0 4px; font-size: 0.92em; }
+.vui-markdown pre { background: var(--vui-track); border-radius: 6px; padding: 8px 10px; overflow: auto; }
+.vui-markdown pre code { background: none; padding: 0; }
+.vui-markdown blockquote { margin: 0.5em 0; padding-left: 10px; border-left: 3px solid var(--vui-primary); color: var(--vui-muted); }
+.vui-markdown table { border-collapse: collapse; margin: 0.5em 0; }
+.vui-markdown th, .vui-markdown td { border: 1px solid var(--vui-border); padding: 4px 8px; }
+.vui-markdown a { color: var(--vui-primary); }
+.vui-markdown img { max-width: 100%; }
+.vui-markdown hr { border: 0; border-top: 1px solid var(--vui-border); }
+
+/* ---- notification */
+
+.vui-notify-stack {
+  position: fixed;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 24px));
+  pointer-events: none;
+  font-family: var(--vui-font);
+}
+
+.vui-notify-stack-top-right { top: 12px; right: 12px; }
+.vui-notify-stack-top-left { top: 12px; left: 12px; }
+.vui-notify-stack-top-center { top: 12px; left: 50%; transform: translateX(-50%); }
+.vui-notify-stack-bottom-right { bottom: 12px; right: 12px; }
+.vui-notify-stack-bottom-left { bottom: 12px; left: 12px; }
+.vui-notify-stack-bottom-center { bottom: 12px; left: 50%; transform: translateX(-50%); }
+.vui-notify-stack-center-center { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+
+.vui-notify {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  background: var(--vui-surface);
+  color: var(--vui-text);
+  border-left: 5px solid var(--vui-primary);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  padding: 12px 14px 10px;
+  min-width: 240px;
+}
+
+.vui-notify-text {
+  white-space: pre-wrap;
+}
+
+.vui-notify-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--vui-muted);
+  font-size: 13px;
+}
+
+.vui-notify-input input {
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--vui-border);
+  background: var(--vui-bg);
+  color: var(--vui-text);
+}
+
+.vui-notify-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.vui-notify-buttons .vui-btn {
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.vui-notify-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--vui-primary);
+  transform-origin: left;
+  animation: vui-countdown linear forwards;
+}
+
+@keyframes vui-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* ---- progress, spacer, file input, audio, pie */
+
+.vui-progress {
+  gap: 6px;
+}
+
+.vui-progress-text {
+  color: var(--vui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vui-progress-track {
+  background: var(--vui-track);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.vui-progress-bar {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  transition: width 0.4s ease, background 0.4s;
+}
+
+.vui-progress-striped {
+  background-image: linear-gradient(45deg, rgba(255, 255, 255, 0.25) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, 0.25) 50%, rgba(255, 255, 255, 0.25) 75%, transparent 75%) !important;
+  background-size: 16px 16px !important;
+  background-blend-mode: normal;
+}
+
+.vui-spacer-design {
+  outline: 1px dashed var(--vui-border);
+  outline-offset: -2px;
+  height: 100%;
+}
+
+.vui-content.vui-file {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vui-file-btn {
+  width: auto;
+  position: relative;
+  overflow: hidden;
+  height: auto;
+  min-height: 34px;
+}
+
+.vui-file-btn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.vui-file-name {
+  color: var(--vui-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.vui-audio audio {
+  width: 100%;
+}
+
+.vui-audio-test {
+  height: auto;
+  min-height: 34px;
+}
+
+.vui-pie {
+  justify-content: flex-start !important;
+}
+
+.vui-pie-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vui-pie-svg {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+}
+
+.vui-pie-svg svg {
+  width: 100%;
+  height: 100%;
+}
+
+.vui-pie-svg path {
+  stroke: var(--vui-surface);
+  stroke-width: 1;
+}
+
+.vui-pie-val {
+  font-size: 8px;
+  font-weight: 600;
+  fill: #fff;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.25);
+  stroke-width: 1.5px;
+}
+
+.vui-pie-center {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--vui-text);
+}
+
+.vui-pie-empty {
+  fill: var(--vui-track);
+}
+
+.vui-pie-ring {
+  fill: none;
+  stroke: var(--vui-track);
+}
+
+.vui-pie-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.vui-pie-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.vui-pie-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.vui-pie-name {
+  color: var(--vui-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vui-pie-num {
+  margin-left: auto;
+  padding-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- scientific widgets (vscpui-science.js) */
+
+.vui-sci {
+  justify-content: flex-start !important;
+  gap: 2px;
+}
+
+.vui-sci-box {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.vui-sci-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+
+.vui-sci-info {
+  color: var(--vui-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 1.3em;
+}
+
+.vui-scope-dark .vui-sci-box {
+  background: #0b0f0c;
+  border-radius: 6px;
+  --vui-grid: rgba(120, 255, 160, 0.12);
+  --vui-muted: #7fa58a;
+}
+
+.vui-scivalue {
+  gap: 2px;
+}
+
+.vui-scivalue-label {
+  color: var(--vui-muted);
+}
+
+.vui-scivalue-value {
+  font-size: 1.7em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vui-scivalue-stats {
+  color: var(--vui-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A widget with an "On click" action */
+.vui-clickable {
+  cursor: pointer;
+}
+
+/* ---- dialogs of the extensions: consent banner and login box */
+
+.vui-modal-back {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  font-family: var(--vui-font);
+}
+
+.vui-modal {
+  background: var(--vui-surface);
+  color: var(--vui-text);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  padding: 18px 20px;
+  width: min(420px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.vui-consent {
+  background: transparent;
+  pointer-events: none;
+}
+
+.vui-consent .vui-modal {
+  pointer-events: auto;
+  width: min(720px, 100%);
+}
+
+.vui-consent-bottom {
+  align-items: flex-end;
+}
+
+.vui-consent-top {
+  align-items: flex-start;
+}
+
+.vui-consent-center {
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.vui-consent-text a {
+  color: var(--vui-primary);
+}
+
+.vui-consent-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+
+.vui-consent-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.vui-consent-choice input {
+  margin-top: 3px;
+  accent-color: var(--vui-primary);
+}
+
+.vui-consent-hint {
+  color: var(--vui-muted);
+  font-size: 13px;
+}
+
+.vui-consent-buttons {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.vui-consent-buttons .vui-btn,
+.vui-login-buttons .vui-btn {
+  width: auto;
+  height: auto;
+}
+
+.vui-login-modal .vui-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vui-login-why {
+  color: var(--vui-muted);
+}
+
+.vui-login-msg {
+  color: #d9302c;
+  min-height: 1.2em;
+  font-size: 13px;
 }

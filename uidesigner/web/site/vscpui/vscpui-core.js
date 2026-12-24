@@ -66,6 +66,44 @@
       return String(v);
     },
 
+    // A number in a notation: 'fixed' (digits = decimals), 'scientific'
+    // (1.23×10⁻⁴), 'engineering' (exponent a multiple of 3: 123×10⁻⁶) or
+    // 'si' (12.3 k, 4.70 µ). For the last three, digits = significant digits.
+    // With a unit, 'si' puts the prefix before it: 4.70 kΩ.
+    sci(v, notation, digits, unit) {
+      const n = typeof v === 'number' ? v : Number(v);
+      const u = unit ? (notation === 'si' ? '' : ' ') + unit : '';
+      if (v === undefined || v === null || v === '' || !Number.isFinite(n)) return v == null || v === '' ? '–' : String(v);
+      if (!notation || notation === 'fixed') return U.fmt(n, digits) + (unit ? ' ' + unit : '');
+      const sig = U.clamp(U.int(digits, 4), 1, 15);
+      if (n === 0) return (0).toPrecision(sig) + (notation === 'si' ? (unit ? ' ' + unit : '') : u);
+      const sup = (e) => String(e).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]);
+      let e = Math.floor(Math.log10(Math.abs(n)));
+      if (notation === 'scientific') {
+        let m = Number((n / Math.pow(10, e)).toPrecision(sig));
+        if (Math.abs(m) >= 10) {
+          m /= 10;
+          e++;
+        }
+        return m.toFixed(sig - 1) + (e ? '×10' + sup(e) : '') + u;
+      }
+      e = Math.floor(e / 3) * 3;
+      let m = n / Math.pow(10, e);
+      // Rounding can carry over to the next group: 999.96 -> 1000 -> 1.000 k
+      if (Math.abs(Number(m.toPrecision(sig))) >= 1000) {
+        e += 3;
+        m /= 1000;
+      }
+      m = Number(m.toPrecision(sig));
+      const intDigits = Math.floor(Math.log10(Math.abs(m))) + 1;
+      const txt = m.toFixed(Math.max(0, sig - intDigits));
+      if (notation === 'engineering') return txt + (e ? '×10' + sup(e) : '') + u;
+      const PREFIX = { '-24': 'y', '-21': 'z', '-18': 'a', '-15': 'f', '-12': 'p', '-9': 'n', '-6': 'µ', '-3': 'm', 0: '', 3: 'k', 6: 'M', 9: 'G', 12: 'T', 15: 'P', 18: 'E', 21: 'Z', 24: 'Y' };
+      if (!(String(e) in PREFIX)) return txt + '×10' + sup(e) + (unit ? ' ' + unit : '');
+      const pre = PREFIX[e];
+      return txt + (pre || unit ? ' ' : '') + pre + (unit || '');
+    },
+
     el(tag, cls, parent, html) {
       const e = document.createElement(tag);
       if (cls) e.className = cls;
@@ -133,6 +171,54 @@
 
     uid(prefix) {
       return (prefix || 'id') + Math.random().toString(36).slice(2, 9);
+    },
+
+    // "12" -> 12, "true" -> true, "[1,2]" -> [1, 2], other text stays text
+    typed(s) {
+      if (typeof s !== 'string') return s;
+      const t = s.trim();
+      if (t === '') return '';
+      if (/^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return Number(t);
+      if (t === 'true' || t === 'false') return t === 'true';
+      if (t === 'null') return null;
+      if (/^[[{"]/.test(t)) {
+        try {
+          return JSON.parse(t);
+        } catch (e) {
+          /* text */
+        }
+      }
+      return s;
+    },
+
+    cookieName(project, name) {
+      return 'vscpui_' + U.slug((project && project.name) || 'ui').replace(/-/g, '_') + '_' + name;
+    },
+
+    cookie: {
+      get(name) {
+        const m = document.cookie.split('; ').find((c) => c.slice(0, c.indexOf('=')) === encodeURIComponent(name));
+        return m === undefined ? null : decodeURIComponent(m.slice(m.indexOf('=') + 1));
+      },
+      // days 0: until the browser closes
+      set(name, value, days, opts) {
+        const o = opts || {};
+        let c = encodeURIComponent(name) + '=' + encodeURIComponent(value == null ? '' : String(value)) + '; path=' + (o.path || '/') + '; SameSite=' + (o.sameSite || 'Lax');
+        if (days) c += '; max-age=' + Math.round(days * 86400);
+        if (o.secure || location.protocol === 'https:') c += '; Secure';
+        document.cookie = c;
+      },
+      remove(name, opts) {
+        document.cookie = encodeURIComponent(name) + '=; path=' + ((opts && opts.path) || '/') + '; max-age=0';
+      },
+      list() {
+        const out = {};
+        for (const c of document.cookie ? document.cookie.split('; ') : []) {
+          const i = c.indexOf('=');
+          out[decodeURIComponent(c.slice(0, i))] = decodeURIComponent(c.slice(i + 1));
+        }
+        return out;
+      },
     },
 
     clone(o) {
@@ -541,7 +627,32 @@
     { name: 'layer', label: 'Layer (z-order)', type: 'number', default: 0, group: 'Appearance' },
     { name: 'visible', label: 'Visible', type: 'bool', default: true, group: 'Behaviour' },
     { name: 'enabled', label: 'Enabled', type: 'bool', default: true, group: 'Behaviour' },
+    {
+      name: 'action',
+      label: 'On click',
+      type: 'select',
+      options: [
+        { value: '', label: 'nothing more' },
+        { value: 'page', label: 'show a page' },
+        { value: 'back', label: 'go back' },
+        { value: 'forward', label: 'go forward' },
+        { value: 'menu', label: 'open the menu' },
+        { value: 'function', label: 'call a function' },
+        { value: 'variable', label: 'set a variable' },
+        { value: 'toggle', label: 'toggle a variable' },
+        { value: 'url', label: 'open a web address' },
+      ],
+      default: '',
+      group: 'Click',
+    },
+    { name: 'actionTarget', label: 'Page, function, variable or address', type: 'text', default: '', group: 'Click', hint: 'A page name; a function such as greet or cookies.showBanner; a variable name; or https://...' },
+    { name: 'actionValue', label: 'Arguments or value', type: 'text', default: '', group: 'Click', hint: 'Arguments of the function (value, vars.level, "text"), the value of the variable (an expression), or _self for an address' },
   ];
+
+  // Script events every visual widget has, as the controls of Visual Basic.
+  // A widget that fires one of them itself keeps its own meaning of it.
+  const COMMON_EVENTS = ['load', 'unload', 'click', 'dblClick', 'mouseDown', 'mouseUp', 'mouseMove', 'mouseEnter', 'mouseLeave', 'gotFocus', 'lostFocus', 'keyDown', 'keyUp', 'keyPress', 'resize'];
+  VscpUI.COMMON_EVENTS = COMMON_EVENTS;
 
   // Register a widget type. See vscpui-widgets.js for the built-in ones
   // and the designer manual for writing your own.
@@ -555,6 +666,8 @@
     def.actions = def.actions || {};
     def.outputs = def.outputs || [];
     def.size = def.size || { w: 3, h: 2 };
+    def.ownEvents = new Set(def.events);
+    if (def.visual) def.events = def.events.concat(COMMON_EVENTS.filter((e) => !def.ownEvents.has(e)));
     if (def.visual && !def.slot) {
       const own = new Set(def.props.map((p) => p.name));
       def.allProps = def.props.concat(
@@ -568,6 +681,20 @@
     // Every widget with a data source can react on new data
     if (def.allProps.some((p) => p.type === 'source') && !def.events.includes('data')) def.events = def.events.concat(['data']);
     defs[type] = def;
+    return def;
+  };
+
+  // Register an extension: a set of functions (and settings) a project can
+  // switch on. def: {title, description, settings: [props], events: [app
+  // events it fires], always, create(app, settings) -> api}. Scripts reach
+  // the api as ui.ext.<name>, and "On click" can call ui.ext.<name>.<fn>.
+  VscpUI.extensions = VscpUI.extensions || Object.create(null);
+  VscpUI.extension = function (name, def) {
+    def.name = name;
+    def.title = def.title || name;
+    def.settings = def.settings || [];
+    def.events = def.events || [];
+    VscpUI.extensions[name] = def;
     return def;
   };
 
@@ -612,7 +739,51 @@
         parent.appendChild(el);
       }
       this.render();
-      if (!this.design) this.bind();
+      if (!this.design) {
+        this.bind();
+        if (d.visual) this.listen();
+      }
+    }
+
+    // The common events: a script runs when it exists. A script that
+    // returns false stops the browser's own handling (as KeyAscii = 0).
+    listen() {
+      const el = this.el;
+      const own = this.def.ownEvents;
+      const has = (ev) => this.app.scripts.has('w:' + this.id + ':' + ev);
+      const mouse = (e) => {
+        const r = el.getBoundingClientRect();
+        return { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top), button: [1, 4, 2][e.button] || 0, shift: (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) };
+      };
+      const key = (e) => ({ key: e.key, code: e.code, keyCode: e.keyCode, shift: (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) });
+      const on = (dom, ev, argsOf, test) =>
+        el.addEventListener(dom, (e) => {
+          if (own.has(ev) || !has(ev) || this.props.enabled === false || (test && !test(e))) return;
+          const r = this.app.runScript(this, ev, argsOf(e));
+          if (r === false) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        });
+      on('click', 'click', mouse);
+      on('dblclick', 'dblClick', mouse);
+      on('pointerdown', 'mouseDown', mouse);
+      on('pointerup', 'mouseUp', mouse);
+      on('pointermove', 'mouseMove', mouse);
+      on('pointerenter', 'mouseEnter', mouse);
+      on('pointerleave', 'mouseLeave', mouse);
+      on('focusin', 'gotFocus', () => ({}), (e) => !el.contains(e.relatedTarget));
+      on('focusout', 'lostFocus', () => ({}), (e) => !el.contains(e.relatedTarget));
+      on('keydown', 'keyDown', key);
+      on('keyup', 'keyUp', key);
+      on('keydown', 'keyPress', key, (e) => e.key.length === 1);
+      // The "On click" property of every widget; a button does it itself, after its confirm question
+      if (!this.def.ownClickAction) {
+        el.addEventListener('click', () => {
+          if (this.props.action && this.props.enabled !== false) this.app.runAction(this);
+        });
+        if (this.props.action) el.classList.add('vui-clickable');
+      }
     }
 
     // Build (or rebuild) the widget's content from its properties
@@ -664,6 +835,8 @@
     }
 
     destroy() {
+      if (this.loaded) this.app.runScript(this, 'unload', {});
+      if (this.ro) this.ro.disconnect();
       for (const u of this.unsubs) u();
       this.unsubs = [];
       for (const t of this.timers) clearInterval(t);
@@ -741,7 +914,7 @@
     sendTemplate(propName, vars) {
       const t = this.props[propName];
       if (!t || t.vscpClass === '' || t.vscpClass == null) return false;
-      const all = Object.assign({ value: this.value, self: this.api }, this.props.vars || {}, vars || {});
+      const all = Object.assign({ value: this.value, self: this.api, vars: this.app.vars }, this.props.vars || {}, vars || {});
       let ev;
       try {
         ev = V.fromTemplate(t, all);
@@ -832,7 +1005,11 @@
       this.dirty = new Set();
       this.rafPending = false;
       this.scripts = new Map();
-      this.vars = Object.create(null);
+      this.makeVars();
+      this.ext = Object.create(null); // extensions by name
+      this.guards = []; // fn(page) -> false to stop a page from being shown
+      this.userTimers = new Set();
+      this.fn = Object.create(null); // the functions of the (General) declarations
       this.layoutSettings = L.settings(project);
       this.device = null;
       this.current = null;
@@ -869,12 +1046,19 @@
       this.toasts = U.el('div', 'vui-toasts', app);
 
       const pages = this.design && this.opts.page ? p.pages.filter((pg) => pg.id === this.opts.page) : p.pages;
+      if (!this.design) this.loadVars();
       for (const pg of pages) this.addPage(pg);
       this.buildDrawer();
       this.compileScripts();
       this.relayout(true);
 
-      this.onResize = () => this.relayout();
+      this.onResize = () => {
+        this.relayout();
+        if (this.design) return;
+        const a = { width: global.innerWidth, height: global.innerHeight, device: this.device };
+        this.runScript(null, 'resize', a);
+        if (this.current) this.runScript(null, 'resize', a, this.current);
+      };
       global.addEventListener('resize', this.onResize);
 
       if (this.design) {
@@ -884,6 +1068,8 @@
 
       this.onHash = () => this.routeFromHash();
       global.addEventListener('hashchange', this.onHash);
+      this.initExtensions();
+      this.listenApp();
       const first = this.pageByRoute(location.hash.replace(/^#\/?/, '')) || this.startPage();
       if (first) this.showPage(first.cfg.id, true);
 
@@ -894,12 +1080,19 @@
         if (c.autoConnect !== false) conn.connect();
       }
 
+      this.started = true;
       this.runScript(null, 'start', {});
+      // After the start script of the app, as Form_Load comes before the controls are used
+      for (const w of this.widgets.values()) this.widgetLoaded(w);
       for (const w of this.widgets.values()) if (w.def.visual === false && w.def.ready) w.def.ready.call(w);
       return this;
     }
 
     stop() {
+      this.runScript(null, 'unload', {});
+      for (const t of this.userTimers) t.stop();
+      for (const [ev, fn] of this.appListeners || []) (ev.startsWith('doc:') ? document : global).removeEventListener(ev.replace(/^doc:/, ''), fn);
+      for (const x of Object.values(this.ext)) if (x && typeof x.destroy === 'function') x.destroy();
       global.removeEventListener('resize', this.onResize);
       if (this.onHash) global.removeEventListener('hashchange', this.onHash);
       for (const c of Object.values(this.conns)) c.disconnect();
@@ -967,7 +1160,19 @@
       const parent = w.def.slot === 'top' ? page.top : w.def.slot === 'bottom' ? page.bottom : page.grid;
       if (w.def.visual) w.mount(parent);
       else w.mount(null);
+      if (this.started) this.widgetLoaded(w);
       return w;
+    }
+
+    // A widget is ready: its load script, and its resize script when its size changes
+    widgetLoaded(w) {
+      if (this.design || w.loaded) return;
+      w.loaded = true;
+      this.runScript(w, 'load', {});
+      if (w.el && this.scripts.has('w:' + w.id + ':resize') && typeof ResizeObserver === 'function') {
+        w.ro = new ResizeObserver(() => this.runScript(w, 'resize', { width: w.el.clientWidth, height: w.el.clientHeight }));
+        w.ro.observe(w.el);
+      }
     }
 
     removeWidget(id) {
@@ -1005,6 +1210,8 @@
       if (!page) return false;
       const prev = this.current;
       if (prev === page) return true;
+      // Extensions (security) may stop a page; they show it later themselves
+      if (!this.design) for (const g of this.guards) if (g(page, fromRoute) === false) return false;
       if (prev) {
         prev.el.classList.remove('vui-active');
         this.runScript(null, 'hide', {}, prev);
@@ -1125,6 +1332,14 @@
         else setTimeout(hook, 0);
         return () => unsub();
       }
+      if (src.mode === 'var') {
+        const name = String(src.name || '').trim();
+        if (!name) return () => {};
+        const subs = (this.varSubs[name] = this.varSubs[name] || new Set());
+        subs.add(fn);
+        if (this.varStore[name] !== undefined) setTimeout(() => subs.has(fn) && fn(this.varStore[name], { variable: name }), 0);
+        return () => subs.delete(fn);
+      }
       if (src.mode !== 'vscp') return () => {};
       const how = src.value || 'measurement';
       let exprFn = null;
@@ -1230,17 +1445,26 @@
     // events), on each page and on each widget.
     compileScripts() {
       this.scripts.clear();
+      // (General) declarations: functions every script can call by name,
+      // as the module of a Visual Basic project
+      const names = this.design ? [] : this.compileDeclarations();
+      const values = names.map((n) => this.fn[n]);
+      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
       const add = (key, code, where) => {
         if (!code || !String(code).trim()) return;
         try {
-          // eslint-disable-next-line no-new-func
-          const fn = new Function('ui', 'w', 'self', 'page', 'event', 'value', 'args', '"use strict";\n' + code);
+          // A script with await runs as an async function
+          const F = /\bawait\b/.test(code) ? AsyncFunction : Function;
+          const f = new F('ui', 'w', 'self', 'page', 'event', 'value', 'args', ...names, '"use strict";\n' + code);
+          const fn = function (...a) {
+            return f.apply(this, a.concat(values));
+          };
           this.scripts.set(key, { fn, where });
         } catch (e) {
           this.log('error', 'Script ' + where + ': ' + e.message);
         }
       };
-      for (const [ev, code] of Object.entries(this.project.scripts || {})) add('app:' + ev, code, 'app.' + ev);
+      for (const [ev, code] of Object.entries(this.project.scripts || {})) if (ev !== 'declarations') add('app:' + ev, code, 'app.' + ev);
       for (const page of this.pages) {
         for (const [ev, code] of Object.entries(page.cfg.scripts || {})) add('page:' + page.cfg.id + ':' + ev, code, page.cfg.name + '.' + ev);
         for (const w of page.widgets) for (const [ev, code] of Object.entries(w.cfg.scripts || {})) add('w:' + w.id + ':' + ev, code, w.name + '.' + ev);
@@ -1256,6 +1480,300 @@
       }
     }
 
+    // The (General) declarations: run once; the functions they declare are
+    // kept in this.fn (ui.fn in scripts) and their names returned
+    compileDeclarations() {
+      const code = (this.project.scripts || {}).declarations;
+      this.fn = Object.create(null);
+      if (!code || !String(code).trim()) return [];
+      const names = [];
+      const re = /^[ \t]*(?:export\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)|^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/gm;
+      let m;
+      while ((m = re.exec(code))) {
+        const n = m[1] || m[2];
+        if (!names.includes(n) && !['ui', 'w', 'self', 'page', 'event', 'value', 'args'].includes(n)) names.push(n);
+      }
+      try {
+        // eslint-disable-next-line no-new-func
+        const out = new Function('ui', 'w', '"use strict";\n' + code.replace(/^([ \t]*)export\s+/gm, '$1') + '\n;return {' + names.join(',') + '};')(this.ui, this.w);
+        Object.assign(this.fn, out);
+      } catch (e) {
+        this.log('error', 'Script (General) declarations: ' + e.message);
+        this.runScript(null, 'error', { message: e.message, where: '(General)' });
+        return [];
+      }
+      return names;
+    }
+
+    // Do the "On click" of a widget
+    runAction(w) {
+      const p = w.props;
+      const t = String(p.actionTarget || '').trim();
+      const expr = (code, fallback) => {
+        if (!String(code || '').trim()) return fallback;
+        // eslint-disable-next-line no-new-func
+        return new Function('value', 'vars', 'ui', 'w', 'self', '"use strict"; return [' + code + '];')(w.value, this.vars, this.ui, this.w, w.api);
+      };
+      try {
+        switch (p.action) {
+          case 'page':
+            return this.showPage(t);
+          case 'back':
+            return this.back();
+          case 'forward':
+            return this.forward();
+          case 'menu':
+            return this.toggleDrawer(true);
+          case 'function':
+            return this.callFunction(t, expr(p.actionValue, []), w);
+          case 'variable':
+            this.vars[t] = expr(p.actionValue, [w.value])[0];
+            return;
+          case 'toggle':
+            this.vars[t] = !this.vars[t];
+            return;
+          case 'url':
+            if (/^(https?:\/\/|\/|\.|#|mailto:)/i.test(t)) global.open(t, p.actionValue === '_self' ? '_self' : '_blank', 'noopener');
+            else this.log('warn', 'Not a web address: ' + t);
+            return;
+        }
+      } catch (e) {
+        this.log('error', 'On click of ' + w.name + ': ' + e.message);
+      }
+    }
+
+    // Call "name" (a function of the declarations) or "extension.name"
+    callFunction(name, args, w) {
+      const i = name.indexOf('.');
+      let f;
+      let self = null;
+      if (i > 0) {
+        self = this.ext[name.slice(0, i)];
+        f = self && self[name.slice(i + 1)];
+      } else f = this.fn[name];
+      if (typeof f !== 'function') {
+        this.log('error', 'No function ' + name + (w ? ' (On click of ' + w.name + ')' : ''));
+        return undefined;
+      }
+      const r = f.apply(self, args || []);
+      if (r && typeof r.catch === 'function') r.catch((e) => this.log('error', name + ': ' + (e && e.message)));
+      return r;
+    }
+
+    // ---- variables
+
+    // ui.vars: values every script, event and text can use. Setting one
+    // saves it (when it is declared with a place to keep it), tells the
+    // widgets that show it, and runs the varChange script.
+    makeVars() {
+      const store = (this.varStore = Object.create(null));
+      this.varSubs = Object.create(null);
+      this.vars = new Proxy(store, {
+        set: (t, k, v) => {
+          const old = t[k];
+          t[k] = v;
+          if (typeof k !== 'string' || old === v) return true;
+          this.saveVar(k);
+          for (const fn of this.varSubs[k] || []) fn(v, { variable: k });
+          if (this.started) this.runScript(null, 'varChange', { name: k, value: v, old });
+          return true;
+        },
+        deleteProperty: (t, k) => {
+          delete t[k];
+          return true;
+        },
+      });
+    }
+
+    varDef(name) {
+      return (this.project.variables || []).find((v) => v && v.name === name);
+    }
+
+    // The place a variable is kept may need consent (the cookies extension)
+    mayKeep(d) {
+      if (!d || !d.persist || d.persist === 'none' || d.persist === 'session') return true;
+      return this.ext.cookies && typeof this.ext.cookies.hasConsent === 'function' ? this.ext.cookies.hasConsent(d.category || 'preferences') : true;
+    }
+
+    varKey(name) {
+      return 'vscpui:' + (this.project.name || '') + ':var:' + name;
+    }
+
+    saveVar(name) {
+      const d = this.varDef(name);
+      if (!d || !d.persist || d.persist === 'none' || this.design || !this.mayKeep(d)) return;
+      const v = JSON.stringify(this.varStore[name]);
+      try {
+        if (d.persist === 'local') localStorage.setItem(this.varKey(name), v);
+        else if (d.persist === 'session') sessionStorage.setItem(this.varKey(name), v);
+        else if (d.persist === 'cookie') U.cookie.set(U.cookieName(this.project, name), v, U.num(d.days, 365));
+      } catch (e) {
+        this.log('warn', 'Could not keep the variable ' + name + ': ' + e.message);
+      }
+    }
+
+    loadVars() {
+      for (const d of this.project.variables || []) {
+        if (!d || !d.name) continue;
+        let v = U.typed(d.initial);
+        try {
+          let raw = null;
+          if (d.persist === 'local') raw = localStorage.getItem(this.varKey(d.name));
+          else if (d.persist === 'session') raw = sessionStorage.getItem(this.varKey(d.name));
+          else if (d.persist === 'cookie') raw = U.cookie.get(U.cookieName(this.project, d.name));
+          if (raw != null) v = JSON.parse(raw);
+        } catch (e) {
+          /* keep the initial value */
+        }
+        this.varStore[d.name] = v;
+      }
+    }
+
+    // ---- app wide events: keys, visibility, network, leaving the page
+
+    listenApp() {
+      this.appListeners = [];
+      const add = (ev, fn) => {
+        (ev.startsWith('doc:') ? document : global).addEventListener(ev.replace(/^doc:/, ''), fn);
+        this.appListeners.push([ev, fn]);
+      };
+      const key = (name) => (e) => {
+        const a = { key: e.key, code: e.code, keyCode: e.keyCode, shift: (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) };
+        // The page first, as a form with KeyPreview, then the app
+        const r1 = this.current ? this.runScript(null, name, a, this.current) : undefined;
+        const r2 = r1 === false ? false : this.runScript(null, name, a);
+        if (r1 === false || r2 === false) e.preventDefault();
+      };
+      add('doc:keydown', key('keyDown'));
+      add('doc:keyup', key('keyUp'));
+      add('doc:visibilitychange', () => this.runScript(null, 'visibility', { visible: !document.hidden, value: !document.hidden }));
+      add('online', () => this.runScript(null, 'network', { online: true, value: true }));
+      add('offline', () => this.runScript(null, 'network', { online: false, value: false }));
+      add('pagehide', () => this.runScript(null, 'unload', {}));
+    }
+
+    // ---- extensions
+
+    initExtensions() {
+      const cfg = this.project.extensions || {};
+      for (const [name, def] of Object.entries(VscpUI.extensions)) {
+        const c = cfg[name];
+        if (!(c && c.enabled) && !def.always) continue;
+        const settings = Object.assign({}, VscpUI.defaultProps({ allProps: def.settings || [] }), c || {});
+        try {
+          this.ext[name] = def.create(this, settings) || {};
+        } catch (e) {
+          this.log('error', 'Extension ' + name + ': ' + e.message);
+        }
+      }
+    }
+
+    // ---- timers for scripts
+
+    timer(ms, fn, once) {
+      const app = this;
+      let id = null;
+      let interval = Math.max(once ? 0 : 10, U.num(ms, 1000));
+      const run = () => {
+        if (once) {
+          h.running = false;
+          app.userTimers.delete(h);
+        }
+        try {
+          const r = fn(h);
+          if (r && typeof r.catch === 'function') r.catch((e) => app.scriptError(e, 'timer'));
+        } catch (e) {
+          app.scriptError(e, 'timer');
+        }
+      };
+      const h = {
+        running: false,
+        get interval() {
+          return interval;
+        },
+        start() {
+          h.stop();
+          h.running = true;
+          app.userTimers.add(h);
+          id = once ? setTimeout(run, interval) : setInterval(run, interval);
+          return h;
+        },
+        stop() {
+          if (id !== null) (once ? clearTimeout : clearInterval)(id);
+          id = null;
+          h.running = false;
+          app.userTimers.delete(h);
+          return h;
+        },
+        restart(newMs) {
+          if (newMs !== undefined) interval = Math.max(once ? 0 : 10, U.num(newMs, interval));
+          return h.start();
+        },
+      };
+      return h.start();
+    }
+
+    scriptError(e, where) {
+      if (e && e.vscpuiStop) return;
+      const msg = (e && e.message) || String(e);
+      this.log('error', 'Script ' + where + ': ' + msg);
+      if (!this.inErrorScript) {
+        this.inErrorScript = true;
+        try {
+          this.runScript(null, 'error', { message: msg, where, value: msg });
+        } finally {
+          this.inErrorScript = false;
+        }
+      }
+    }
+
+    // The next VSCP event that matches a filter, or null after ms
+    waitFor(filter, ms) {
+      return new Promise((resolve) => {
+        let t = null;
+        const unsub = this.bus.subscribe(filter || {}, (ev) => {
+          clearTimeout(t);
+          unsub();
+          resolve(ev);
+        });
+        if (ms > 0)
+          t = setTimeout(() => {
+            unsub();
+            resolve(null);
+          }, ms);
+      });
+    }
+
+    // Run a self-contained function in a web worker (heavy maths), as a promise
+    compute(fn, args) {
+      const src = 'onmessage = async (e) => { try { postMessage({ ok: await (' + fn.toString() + ')(...e.data) }); } catch (x) { postMessage({ err: String(x && x.message || x) }); } };';
+      if (typeof Worker !== 'function' || typeof Blob !== 'function') return Promise.resolve().then(() => fn(...args));
+      return new Promise((resolve, reject) => {
+        let w;
+        let url;
+        try {
+          url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+          w = new Worker(url);
+        } catch (e) {
+          // No workers from blob URLs (file://, strict CSP): run it here
+          if (url) URL.revokeObjectURL(url);
+          return resolve(Promise.resolve().then(() => fn(...args)));
+        }
+        w.onmessage = (e) => {
+          w.terminate();
+          URL.revokeObjectURL(url);
+          if ('err' in e.data) reject(new Error(e.data.err));
+          else resolve(e.data.ok);
+        };
+        w.onerror = (e) => {
+          w.terminate();
+          URL.revokeObjectURL(url);
+          reject(new Error(e.message || 'worker error'));
+        };
+        w.postMessage(args);
+      });
+    }
+
     // Run the script for an event of a widget, a page (page given) or the app
     runScript(widget, evName, args, page) {
       if (this.design) return;
@@ -1267,7 +1785,7 @@
       if (!s) return;
       const pg = widget ? widget.page : page || this.current;
       try {
-        return s.fn.call(
+        const r = s.fn.call(
           widget ? widget.api : null,
           this.ui,
           this.w,
@@ -1277,8 +1795,15 @@
           args.value,
           args
         );
+        // An async script: its errors are reported when they happen
+        if (r && typeof r.then === 'function') return r.catch((e) => this.scriptError(e, s.where));
+        return r;
       } catch (e) {
-        this.log('error', 'Script ' + s.where + ': ' + e.message);
+        if (evName === 'error') {
+          this.log('error', 'Script ' + s.where + ': ' + e.message);
+          return undefined;
+        }
+        this.scriptError(e, s.where);
       }
     }
 
@@ -1308,6 +1833,58 @@
         vars: app.vars,
         vscp: V,
         util: U,
+        // Functions of the (General) declarations, and the extensions
+        get fn() {
+          return app.fn;
+        },
+        get ext() {
+          return app.ext;
+        },
+        call: (name, ...a) => app.callFunction(name, a),
+        // Timers: once after ms, or every ms. Both give {stop(), restart(ms), running}
+        after: (ms, fn) => app.timer(ms, fn, true),
+        every: (ms, fn) => app.timer(ms, fn, false),
+        stopTimers: () => {
+          for (const t of Array.from(app.userTimers)) t.stop();
+        },
+        // In a script with await: wait, wait for an event, run maths in the background
+        sleep: (ms) => new Promise((r) => setTimeout(r, Math.max(0, U.num(ms, 0)))),
+        waitFor: (filter, ms) => app.waitFor(filter, U.num(ms, 0)),
+        compute: (fn, ...a) => app.compute(fn, a),
+        variables: {
+          // Save, load again or reset declared variables (all without a name)
+          save(name) {
+            for (const d of app.project.variables || []) if (!name || d.name === name) app.saveVar(d.name);
+          },
+          load(name) {
+            const keep = Object.assign({}, app.varStore);
+            app.loadVars();
+            for (const k of Object.keys(app.varStore)) {
+              if (name && k !== name) app.varStore[k] = keep[k];
+              else if (keep[k] !== app.varStore[k]) {
+                const v = app.varStore[k];
+                app.varStore[k] = keep[k];
+                app.vars[k] = v;
+              }
+            }
+          },
+          reset(name) {
+            for (const d of app.project.variables || []) {
+              if (name && d.name !== name) continue;
+              try {
+                localStorage.removeItem(app.varKey(d.name));
+                sessionStorage.removeItem(app.varKey(d.name));
+                U.cookie.remove(U.cookieName(app.project, d.name));
+              } catch (e) {
+                /* not allowed */
+              }
+              app.vars[d.name] = U.typed(d.initial);
+            }
+          },
+          list() {
+            return Object.assign({}, app.varStore);
+          },
+        },
         show: (name) => app.showPage(name),
         back: () => app.back(),
         forward: () => app.forward(),
