@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- UI designer samples: a new sample project, *Laboratory* (`science.json`), with the Science widgets (curve fit, histogram, oscilloscope, spectrum, wind rose, heat map), an On click that calls a function, project variables, and an oven sweep run by a Background task.
+
 ## v26.12.31 - 2026-12-24
 
 - TFTP server (`Tools/TFTP server...`) for nodes and boot loaders that load firmware or other files over TFTP: serves one folder (subfolders too; names outside it, hidden files and links out of it are refused), on this computer, all interfaces or one interface, port 69 or another. Modes octet and netascii, the options blksize, tsize, timeout and windowsize (RFC 2347, 2348, 2349, 7440), block number rollover for large files, lost packets sent again. Uploads are off by default; when allowed they are written to a temporary file that gets its name when complete, with a size limit and an option to replace files. The window lists the transfers with progress, speed and result, and has a log. New tftpserver.{h,cpp} and cfrmtftpserver.{h,cpp}; docs/tftp_server.md; test tftp_server_regressions

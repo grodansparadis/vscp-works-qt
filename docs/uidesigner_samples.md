@@ -17,6 +17,7 @@ This page has ready-made projects to start from, and short recipes for data sour
 | [Energy](#energy) | [energy.json](https://raw.githubusercontent.com/grodansparadis/vscp-works-qt/master/docs/uidesigner/samples/energy.json ':ignore') | Power, energy today (W to kWh), cost, circuits, load shedding of a car charger |
 | [Security](#security) | [security.json](https://raw.githubusercontent.com/grodansparadis/vscp-works-qt/master/docs/uidesigner/samples/security.json ':ignore') | A code keypad, arm and disarm, doors, motion, smoke and water, a camera image, an event log |
 | [System monitor](#system-monitor) | [system-monitor.json](https://raw.githubusercontent.com/grodansparadis/vscp-works-qt/master/docs/uidesigner/samples/system-monitor.json ':ignore') | Connection state, heartbeats of nodes, events a minute, all events, and a custom widget |
+| [Laboratory](#laboratory) | [science.json](https://raw.githubusercontent.com/grodansparadis/vscp-works-qt/master/docs/uidesigner/samples/science.json ':ignore') | The Science widgets: a curve fit of an NTC sensor, a histogram of noise, an oscilloscope and a spectrum of a vibration, a wind rose, a heat map, and an oven sweep run by a background task |
 
 The sample files are also in the source tree, in `docs/uidesigner/samples/`.
 
@@ -222,6 +223,72 @@ The meter sends CLASS1.MEASUREMENT POWER (10, 14) for the whole house with index
   c.disconnect();
   setTimeout(() => c.connect(), 500);
   ```
+
+## Laboratory
+
+![](./images/uidesigner-samples/science.png)
+
+A laboratory bench with the [Science widgets](uidesigner_widgets.md). All values are CLASS1.MEASUREMENT events:
+
+| Widget | Data |
+| ------ | ---- |
+| `benchTemp` (Scientific value) | TEMPERATURE (10, 6), index 0, unit 1 (°C). It shows the mean of the last 50 values ± one standard deviation, and the statistics under it |
+| `resistance` (Scientific value) | ELECTRICAL_RESISTANCE (10, 18), index 0, in SI notation (`2.961 kΩ`) |
+| `ntcCurve` (XY plot) | X: TEMPERATURE index 5, a reference thermometer. Y: the resistance of the NTC sensor, index 0. Each resistance becomes a point with the last temperature |
+| `tempNoise` (Histogram) | The bench temperature, index 0, in 20 bins with a normal curve |
+| `vibration` (Oscilloscope) and `vibSpectrum` (Spectrum) | ACCELERATION (10, 33), index 1 |
+| `windRose` (Polar plot) | ANGLE (10, 30) and SPEED (10, 32), index 2 |
+| `zones` (Heat map) | TEMPERATURE indexes 0 (bench), 3 (oven) and 4 (room) |
+| `ovenTemp` (Label) and the chart `ovenChart` | The oven temperature, index 3 |
+
+* **Curve fit.** An NTC resistor falls exponentially with the temperature, so `ntcCurve` has the fit `exponential`. It shows the equation and R² under the plot, and has the outputs `slope`, `intercept`, `r2` and `count`. The label `Fit R²` shows the output `r2`. When the fit gets worse, the sensor or its wiring has a problem.
+* **Noise.** The histogram of a steady temperature shows the noise of the sensor. Its σ is the noise, and the normal curve shows whether the noise is random. The Scientific value `benchTemp` shows the same σ as `± 0.1 °C`.
+* **Vibration.** The oscilloscope triggers on the rising edge and measures the frequency, peak to peak, mean and RMS. The spectrum takes the sample rate from the times of the events. With events 20 times a second, frequencies up to 10 Hz can be seen. The labels `Vibration peak` and `Vibration RMS` show the outputs `peak` of the spectrum and `rms` of the oscilloscope, the RMS in engineering notation.
+* **Clear measurements** starts all the plots again, without code in the button. Its **On click** is *call a function*, `resetAll`, a function in `(General)`:
+
+  ```js
+  // (General), declarations
+  function resetAll() {
+    for (const name of ['ntcCurve', 'tempNoise', 'vibration', 'vibSpectrum']) w[name].clear();
+    w.benchTemp.reset();
+    w.resistance.reset();
+    ui.toast('Measurements cleared');
+  }
+
+  function toggleSweep() {
+    if (w.sweep.running) w.sweep.stop();
+    else w.sweep.start();
+  }
+  ```
+
+The second page, *Environment*, has the wind rose, the heat map of the three temperatures (a column for each 10 seconds, the last 10 minutes), and an **oven sweep**:
+
+![](./images/uidesigner-samples/science-env.png)
+
+* The button **Start sweep** calls `toggleSweep` with its On click. That starts or stops the Background task `sweep` (repeat `once`).
+* The task's `run` script raises the oven in steps of 10 %. It sends CLASS1.CONTROL CHANGE_LEVEL (30, 22) to zone 1, subzone 3, and waits at each step. `await self.sleep()` ends at once when the task is stopped:
+
+  ```js
+  // Background task "sweep", event "run"
+  w.sweepBtn.text = 'Stop sweep';
+  for (let level = 0; level <= 100; level += 10) {
+    ui.vars.ovenLevel = level;
+    ui.send({ class: 30, type: 22, data: [level, 1, 3] }); // CHANGE_LEVEL, zone 1, subzone 3
+    await self.sleep(ui.vars.stepSeconds * 1000);
+  }
+  ```
+
+  ```js
+  // Background task "sweep", event "done": also when it is stopped
+  w.sweepBtn.text = 'Start sweep';
+  ui.vars.ovenLevel = 0;
+  ui.send({ class: 30, type: 22, data: [0, 1, 3] });
+  ui.toast('Sweep finished');
+  ```
+
+* `ovenLevel` and `stepSeconds` are [project variables](uidesigner_scripting.md#variables). `stepSeconds` (60) is kept in the browser, so a new time per step stays: set it in a script, for example `ui.vars.stepSeconds = 30`. The label `Oven level` and the chart both have `ovenLevel` as a data source, so the chart draws the level beside the oven temperature.
+
+Change the sensor indexes, and the zone and subzone of the oven, to those of your nodes.
 
 ## Data source recipes
 
