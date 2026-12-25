@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.35 - 2026-12-25
+
 - Bootloader wizard (VSCP algorithm): after the last block it now sends ACTIVATE NEW IMAGE, so the node checks the image, commits it and restarts. Before, the upload stopped after the last block and the new firmware was never started. Needs the vscp library with the `CBootDevice_VSCP` fixes (also: ENTER BOOT LOADER is sent again when unanswered, a Level I NACK is an error, answers are matched on the nickname).
 
 ## v26.12.33 - 2026-12-25
