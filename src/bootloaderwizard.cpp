@@ -1345,28 +1345,21 @@ CWizardPageFlash::flashDeviceVSCP(void)
   }
   addStatusMessage("Firmware loaded to remote device.");
 
-  /*
-    spdlog::info("Restart remote device");
-    addStatusMessage("Restart remote device.");
-    if (VSCP_ERROR_SUCCESS != (rv = boot.deviceRestart())) {
-      spdlog::warn("Failed to confirm restart of device. (Usually not indicating an error) rv={}", rv);
-      addStatusMessage(QString("Failed to confirm restart of device. (Usually not indicating an error): rv = {%0}.").arg(rv));
-    }
-    addStatusMessage("Remote device restarted.");
-
-    spdlog::info("Reboot remote device");
-    addStatusMessage("Reboot remote device.");
-    if (VSCP_ERROR_SUCCESS != (rv = boot.deviceReboot())) {
-      QApplication::restoreOverrideCursor();
-      spdlog::error("Failed to confirm reboot of device rv={}", rv);
-      addStatusMessage(QString("Failed to confirm reboot of device: rv = {%0}.").arg(rv));
-      QMessageBox::information(this,
-                               tr(APPNAME),
-                               tr("Failed to reboot remote device"),
-                               QMessageBox::Ok);
-      return;
-    }
-    addStatusMessage("Remote device rebooted.");*/
+  // ACTIVATE NEW IMAGE: the node checks the activation CRC, commits the
+  // image and restarts. Without it the new image is never used.
+  spdlog::info("Activate new image on remote device");
+  addStatusMessage("Activate new image on remote device.");
+  if (VSCP_ERROR_SUCCESS != (rv = boot.deviceReboot())) {
+    QApplication::restoreOverrideCursor();
+    spdlog::error("Failed to activate the new image on the device rv={}", rv);
+    addStatusMessage(QString("Failed to activate the new image on the device: rv = {%0}.").arg(rv));
+    QMessageBox::critical(this,
+                          tr(APPNAME),
+                          tr("Failed to activate the new image on the remote device"),
+                          QMessageBox::Ok);
+    return;
+  }
+  addStatusMessage("New image activated, the remote device restarts.");
 
   m_progress->setValue(100);
   addStatusMessage(QString("Success."));

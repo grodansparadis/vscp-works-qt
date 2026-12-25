@@ -155,7 +155,8 @@ set(VSCP_FETCH_CONTENT_OPTIONS
 
 FetchContent_Declare(
   vscp
-  # Pinned to VSCP master with the TCP client keep-the-line-open options
+  # Pinned to VSCP master with the bootloader uploader fixes (ACTIVATE NEW
+  # IMAGE, ENTER retry, Level I answers), the TCP client keep-the-line-open options
   # (reconnect with backoff and TCP keepalive), Level II register read/write (full Level II
   # node configuration), the arm64 millisecond clock fix, measurement unit conversion and float
   # measurement values MSB first, the TCP/IP empty receive queue fix (polling
@@ -171,8 +172,8 @@ FetchContent_Declare(
   # submodules.
   # Get URL_HASH with:
   # curl -sL https://codeload.github.com/grodansparadis/vscp/tar.gz/<commit> | sha256sum
-  URL https://codeload.github.com/grodansparadis/vscp/tar.gz/d1e6b5274a2a8118892eebbce1cb401b86d24ed1
-  URL_HASH SHA256=8e4aea37c91f0385aa4779e061d38f043bd58ecca09ac38f851d120781a28daf
+  URL https://codeload.github.com/grodansparadis/vscp/tar.gz/35ee0f9653c4554437a588e0e534fbcc90d9dfcd
+  URL_HASH SHA256=77f8d845dad329850934249b68a7858d728bfaae258df67785a551f0d985bc8c
   ${VSCP_FETCH_CONTENT_OPTIONS}
 )
 FetchContent_MakeAvailable(vscp)
