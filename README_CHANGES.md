@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.33 - 2026-12-25
+
 - UI designer samples: a new sample project, *Laboratory* (`science.json`), with the Science widgets (curve fit, histogram, oscilloscope, spectrum, wind rose, heat map), an On click that calls a function, project variables, and an oven sweep run by a Background task.
 
 ## v26.12.31 - 2026-12-24
