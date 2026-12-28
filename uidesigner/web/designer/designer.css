@@ -11,6 +11,7 @@
   --d-accent-soft: #e6effc;
   --d-danger: #c62828;
   --d-stage: #e4e7eb;
+  --d-side-bg: #eef2f7;
   --d-font: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --d-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
@@ -180,10 +181,22 @@ textarea {
 
 .d-pal-cat {
   font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--d-muted);
+  color: color-mix(in srgb, var(--ic) 80%, #000);
   margin: 10px 2px 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.d-pal-cat::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ic);
 }
 
 .d-pal-cat:first-child {
@@ -204,9 +217,9 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border: 1px solid var(--d-line);
+  border: 1px solid color-mix(in srgb, var(--ic) 22%, #fff);
   border-radius: 8px;
-  background: #fafbfc;
+  background: color-mix(in srgb, var(--ic) 6%, #fff);
   cursor: grab;
   color: #34495e;
   padding: 2px;
@@ -215,9 +228,9 @@ textarea {
 
 .d-pal-item:hover,
 .d-pal-item:focus-visible {
-  border-color: var(--d-accent);
-  color: var(--d-accent);
-  background: var(--d-accent-soft);
+  border-color: var(--ic);
+  color: color-mix(in srgb, var(--ic) 70%, #000);
+  background: color-mix(in srgb, var(--ic) 15%, #fff);
   outline: none;
 }
 
@@ -234,6 +247,42 @@ textarea {
 .d-pal-item svg {
   width: 22px;
   height: 22px;
+  color: var(--ic);
+}
+
+/* ---- colours: one per widget category; icons get a light fill */
+
+[data-cat] {
+  --ic: #6c7a89;
+}
+
+[data-cat='Layout'] {
+  --ic: #5b6ee1;
+}
+
+[data-cat='Display'] {
+  --ic: #0e9aa7;
+}
+
+[data-cat='Controls'] {
+  --ic: #e8710a;
+}
+
+[data-cat='Science'] {
+  --ic: #2e9e4f;
+}
+
+[data-cat='Logic'] {
+  --ic: #8e44ad;
+}
+
+[data-cat='Custom'] {
+  --ic: #d6336c;
+}
+
+:is(.d-pal-item, .d-chip, .d-panel-head) svg :is(rect, circle, ellipse, polygon, path[d$='z' i]):not([fill]) {
+  fill: currentColor;
+  fill-opacity: 0.18;
 }
 
 .d-center {
@@ -311,10 +360,10 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--d-line);
+  border: 1px solid color-mix(in srgb, var(--ic, var(--d-muted)) 30%, #fff);
   border-radius: 14px;
   padding: 3px 10px 3px 6px;
-  background: #fafbfc;
+  background: color-mix(in srgb, var(--ic, var(--d-muted)) 7%, #fff);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -322,12 +371,13 @@ textarea {
 .d-chip svg {
   width: 16px;
   height: 16px;
+  color: var(--ic, currentColor);
 }
 
 .d-chip.d-sel {
-  border-color: var(--d-accent);
-  background: var(--d-accent-soft);
-  color: var(--d-accent);
+  border-color: var(--ic, var(--d-accent));
+  background: color-mix(in srgb, var(--ic, var(--d-accent)) 16%, #fff);
+  color: color-mix(in srgb, var(--ic, var(--d-accent)) 70%, #000);
 }
 
 .d-console {
@@ -389,7 +439,7 @@ textarea {
 .d-side {
   width: 330px;
   flex: none;
-  background: var(--d-panel);
+  background: var(--d-side-bg);
   border-left: 1px solid var(--d-line);
   display: flex;
   flex-direction: column;
@@ -400,6 +450,7 @@ textarea {
   display: flex;
   border-bottom: 1px solid var(--d-line);
   flex: none;
+  background: var(--d-panel);
 }
 
 .d-tabs button {
@@ -412,10 +463,16 @@ textarea {
   color: var(--d-muted);
 }
 
+.d-tabs button:hover {
+  color: var(--d-text);
+  background: #f5f7fa;
+}
+
 .d-tabs button.d-tab-on {
   color: var(--d-accent);
   border-bottom-color: var(--d-accent);
   font-weight: 600;
+  background: linear-gradient(#fff, var(--d-accent-soft));
 }
 
 .d-panel {
@@ -431,10 +488,30 @@ textarea {
   margin-bottom: 8px;
 }
 
+.d-side .d-panel-head {
+  background: var(--d-panel);
+  border: 1px solid var(--d-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+
+.d-side .d-panel-head[data-cat] {
+  border-top: 3px solid var(--ic);
+}
+
 .d-panel-head svg {
   width: 22px;
   height: 22px;
-  color: var(--d-accent);
+  color: var(--ic, var(--d-accent));
+}
+
+.d-side .d-panel-head svg {
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ic, var(--d-accent)) 13%, #fff);
 }
 
 .d-panel-head h3 {
@@ -475,6 +552,86 @@ textarea {
   transform: rotate(90deg);
 }
 
+/* In the side pane each section is a card with the colour of its group */
+
+.d-side .d-sec {
+  --g: var(--d-accent);
+  background: var(--d-panel);
+  border: 1px solid var(--d-line);
+  border-left: 3px solid var(--g);
+  border-radius: 8px;
+  margin-top: 10px;
+  padding: 0 10px 4px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+
+.d-side .d-sec:not([open]) {
+  padding-bottom: 0;
+}
+
+.d-side .d-sec > summary {
+  margin: 0 -10px;
+  padding: 7px 10px;
+  color: color-mix(in srgb, var(--g) 72%, #000);
+  background: color-mix(in srgb, var(--g) 9%, #fff);
+  border-radius: 0 7px 7px 0;
+}
+
+.d-side .d-sec[open] > summary {
+  border-radius: 0 7px 0 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--g) 18%, #fff);
+  margin-bottom: 4px;
+}
+
+.d-side .d-sec > summary::before {
+  color: var(--g);
+}
+
+.d-side .d-sec > summary:hover {
+  background: color-mix(in srgb, var(--g) 16%, #fff);
+}
+
+.d-side .d-sec input[type='checkbox'] {
+  accent-color: var(--g);
+}
+
+.d-side .d-sec :is(input, select, textarea):focus {
+  outline-color: color-mix(in srgb, var(--g) 40%, transparent);
+  border-color: var(--g);
+}
+
+.d-sec[data-group='Data'] {
+  --g: #0e9aa7;
+}
+
+.d-sec[data-group='Send'] {
+  --g: #e8710a;
+}
+
+.d-sec[data-group='Click'] {
+  --g: #d6336c;
+}
+
+.d-sec[data-group='Map'] {
+  --g: #2e9e4f;
+}
+
+.d-sec[data-group='Axes'] {
+  --g: #5b6ee1;
+}
+
+.d-sec[data-group='Appearance'] {
+  --g: #8e44ad;
+}
+
+.d-sec[data-group='Behaviour'] {
+  --g: #b7791f;
+}
+
+.d-sec[data-group='Layout'] {
+  --g: #6c7a89;
+}
+
 .d-field {
   display: grid;
   grid-template-columns: 42% 1fr;
@@ -484,7 +641,7 @@ textarea {
 }
 
 .d-field > label {
-  color: #46505c;
+  color: #3a4450;
   font-size: 12px;
   overflow-wrap: anywhere;
 }

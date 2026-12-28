@@ -496,6 +496,11 @@
   // Widget sidebar and the logic tray
   // ---------------------------------------------------------------------------
 
+  // The category a widget is shown under (its colour in the designer)
+  function catOf(d) {
+    return d && CATEGORIES.includes(d.category) ? d.category : 'Other';
+  }
+
   function renderPalette() {
     const pal = $('#palette');
     pal.innerHTML = '';
@@ -503,10 +508,13 @@
     for (const cat of CATEGORIES) {
       const list = defs.filter((d) => (CATEGORIES.includes(d.category) ? d.category : 'Other') === cat);
       if (!list.length) continue;
-      U.el('div', 'd-pal-cat', pal).textContent = cat;
+      const head = U.el('div', 'd-pal-cat', pal);
+      head.textContent = cat;
+      head.dataset.cat = cat;
       const grid = U.el('div', 'd-pal-grid', pal);
       for (const d of list) {
         const it = U.el('div', 'd-pal-item', grid);
+        it.dataset.cat = cat;
         it.tabIndex = 0;
         it.draggable = true;
         it.title = d.title + (d.description ? ': ' + d.description : '') + '\nDrag to the page, or click to add';
@@ -537,6 +545,7 @@
       const c = U.el('button', 'd-chip' + (w.id === S.selected ? ' d-sel' : ''), box);
       c.type = 'button';
       c.innerHTML = (defOf(w).icon || '') + esc(w.name);
+      c.dataset.cat = catOf(defOf(w));
       c.title = defOf(w).title;
       c.onclick = () => select(w.id);
       c.ondblclick = () => openCode({ kind: 'widget', id: w.id, event: defOf(w).defaultEvent || defOf(w).events[0] });
@@ -838,6 +847,7 @@
     const w = x.w;
     const def = defOf(w);
     const head = U.el('div', 'd-panel-head', box);
+    head.dataset.cat = catOf(def);
     head.innerHTML = (def.icon || '') + '<h3>' + esc(def.title) + '</h3>';
     const code = U.el('button', 'd-btn d-btn-small', head);
     code.textContent = 'Code…';
@@ -869,6 +879,7 @@
     const openState = (S.openGroups = S.openGroups || { General: true, Data: true, Send: true, Map: true, Layout: true });
     for (const g of names) {
       const sec = U.el('details', 'd-sec', box);
+      sec.dataset.group = g;
       sec.open = openState[g] !== undefined ? openState[g] : false;
       sec.ontoggle = () => (openState[g] = sec.open);
       U.el('summary', '', sec).textContent = g;
@@ -878,6 +889,7 @@
     // Place on the grid for this screen
     if (def.visual && !def.slot) {
       const sec = U.el('details', 'd-sec', box);
+      sec.dataset.group = 'Layout';
       sec.open = openState.Layout !== false;
       sec.ontoggle = () => (openState.Layout = sec.open);
       U.el('summary', '', sec).textContent = 'Place on the ' + DEVICES[S.device].label.toLowerCase() + ' grid';
