@@ -12,6 +12,8 @@
 
 ![](docs/images/session-event.png) 
 
+**Documentation:** <https://grodansparadis.github.io/vscp-works-qt/>
+
 ## Introduction
 
 This is the new version of **vscpworks** that replaces [the long since deprecated version](https://github.com/grodansparadis/vscpworks). It is a total rewrite and there is still a lot of things to add and fix. There is currently very little documentation but it will grow as we go. The state of the code should be regarded as alpha still for some time.  That said a lot of functionality works and it may be a useful tool for VSCP developers. 

@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Docs: link to the documentation at the top of the README
 - vscp library b77097bc: VSCP event dates read from JSON and XML were one month late, and the legacy JSON key `vscpObId` is read
 - UI designer: the widget icons are in colour, one colour per category (palette, logic tray, properties header), and the properties pane has a soft background with each property group as a card in its own colour
 - Realtime measurement window: it has the dark or light theme of the session window that opened it, and changes with it when the session's theme is switched (also the diagram and the gauge). The GUID's name and the sensor's name, when they are named, are shown in the window's title and source line.
