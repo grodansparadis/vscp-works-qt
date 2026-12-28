@@ -18,7 +18,7 @@ The designer runs as long as VSCP Works runs. It works in any recent version of 
 
 ![](./images/uidesigner.png)
 
-* **Toolbar.** `Projects` opens, makes and imports projects. Next to it are the project name and its save state, the page list (`+` adds a page), the device buttons (phone, tablet, desktop, and rotate), zoom, and undo/redo. On the right are `Code`, `Settings`, `Run`, `Preview` and `Export`.
+* **Toolbar.** `Projects` opens, makes and imports projects. Next to it are the project name and its save state, the page list (`+` adds a page), the device buttons (phone, tablet, desktop, and rotate), zoom, and undo/redo. On the right are `Code`, `Snippets`, `Settings`, `Run`, `Preview` and `Export`.
 * **Sidebar.** All widgets, as icons, in groups: Layout, Display, Controls and Logic. Drag one onto the page, or click it to add it at the first free place.
 * **Design area.** The page as it looks on the chosen device, on a grid of 4 (phone), 8 (tablet) or 12 (desktop) columns. Drag a widget to move it; drag its bottom-right corner to resize it. Double-click a widget to open its code.
 * **Logic tray.** Logic widgets (statistics, alarm, calculation, timer, variable) are not shown on the page. They are listed under the design area.
@@ -257,6 +257,53 @@ To try the design on a phone or tablet, open `Export` and click **Open the previ
 
 The site needs no server-side code. The web server can be anything that serves files: nginx, Apache, lighttpd, `python3 -m http.server`, or the web server of a VSCP node. When the page is served over `https`, the connections must use `wss://`.
 
+## Android and iOS app
+
+Under *Android and iOS app* in `Export`, the designer makes a native app for each platform. It makes an Android Studio project (Kotlin) and an Xcode project (Swift). Each shows the interface full screen in the phone's own web view, so every widget works as it does in the designer. The interface's files are inside the app, so it starts without a web server and connects straight to the VSCP server.
+
+| Setting | |
+| ------- | - |
+| App name | Shown under the icon. Default: the project title |
+| App id | Unique for the app, such as `org.example.myhome`. Keep it: Android and iOS see an app with another id as another app |
+| Version, Build number | Raise the build number for each version you give to others |
+| VSCP server | The server for connections that have no address, or that have `localhost` (on a phone, `localhost` is the phone). Empty: the app asks at the first start |
+| Keep the screen on | For a wall panel. It can be changed in the app |
+| Icon colour, Icon picture | The icon is the picture on the colour, or a gauge when there is no picture |
+| Apple team id | Optional; the team can also be chosen in Xcode |
+
+**Make the app** writes the folder (by default under `uidesigner/sites/`). **Download as a ZIP file** gives the same files in one file. The folder holds:
+
+```
+www/        the interface: the same files as the exported web site
+android/    the Android Studio project
+ios/        the Xcode project
+.github/    a GitHub Actions workflow that builds both
+README.md   how to build and install the apps
+```
+
+**Android.** Open the `android` folder in Android Studio and press Run, or build on the command line with Gradle (`gradle assembleDebug`). When VSCP Works finds Gradle and the Android SDK (`ANDROID_HOME`, or the SDK that Android Studio installs), **Build the Android app** builds the APK from the designer. It shows the build log, and the APK is in `android/app/build/outputs/apk/debug/`.
+
+**iOS.** Open `ios/VscpApp.xcodeproj` in Xcode on a Mac, choose your team under Signing & Capabilities, and run it on the phone. A free Apple account is enough for your own devices.
+
+**GitHub.** Put the folder in a GitHub repository: the workflow builds the APK, and checks that the iOS app builds.
+
+In the app, **Settings** at the end of the page menu sets the VSCP server. A tap on the connection dot in the top bar opens the same settings, and on Android so does a long press on the app icon. On iOS the server is also in the iOS Settings app. The app reloads the interface when the server changes. A button can open the settings too: set its *On click* to *open the app settings*. In scripts, `VscpUI.inApp()` is true in the app, and `VscpUI.appHost()` gives the server. Both apps allow `ws://` to the local network.
+
+The same projects can be made from the command line, for example in a build script:
+
+```
+node uidesigner/tools/vscpui-app.js my-house.json my-house-app --server 192.168.1.10 --id org.example.myhouse
+```
+
+## Snippets
+
+A snippet is a part of an interface to use again in other projects: some widgets with their code, or a whole page. `Snippets` in the toolbar, or *Save as a snippet…* in a widget's right-click menu, opens the snippet window.
+
+* **Save a snippet.** Check the widgets of the page, or *The whole page* (its widgets, settings and code). Then **Save in the library** keeps it in VSCP Works, and **Download** gives a `.vscpsnip.json` file to pass on.
+* **Add a snippet.** Choose one from the library, or **From a file…**. You can also drop a `.vscpsnip.json` file on the designer. Widgets are added below what is on the page; a page snippet becomes a new page.
+
+A snippet takes along what its widgets need from the project: the custom widgets they are made with, the connections they name, and the variables they use. When it is added, the ones the project lacks are added to the project. A connection comes without its password and asks for the login: check its server in `Settings`. A widget whose name is taken gets a new name. References to it in the snippet's code (`w.name`) and in data sources follow.
+
 ## Custom widgets
 
 In `Settings/Custom widgets` you can add your own widget types, written in JavaScript. They are saved in the project and go with the exported site. `New` starts from an example:
@@ -298,9 +345,10 @@ Everything the designer saves is in the VSCP Works share folder (on Linux `~/.lo
 | `uidesigner/projects/` | The projects, one `.json` file each. Deleted projects are moved to `deleted/` |
 | `uidesigner/sites/` | Exported web sites, one folder each |
 | `uidesigner/widgets/` | Custom widget files offered to all projects |
+| `uidesigner/snippets/` | The snippet library, one `.vscpsnip.json` file each. Deleted snippets are moved to `deleted/` |
 
 ## Security
 
-The designer and its API answer only requests from this computer, made to `127.0.0.1` with the designer's own address. Web pages of other sites cannot use them. The network preview serves the preview pages only, never the designer or the project files. The export can write only to a folder you give as a full path, not to the home or root folder itself.
+The designer and its API answer only requests from this computer, made to `127.0.0.1` with the designer's own address. Web pages of other sites cannot use them. The network preview serves the preview pages only, never the designer or the project files. The export can write only to a folder you give as a full path, not to the home or root folder itself. **Build the Android app** builds only a folder the designer has made an app in since VSCP Works started.
 
 The **security** extension (`Settings/Extensions`) can protect pages and widgets of an exported interface with users, roles and passwords. It locks the interface in the browser only. Protect the connection and the web server too, see [UI designer scripting](uidesigner_scripting.md#security-users-roles-and-passwords).

@@ -1,0 +1,246 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5C1A00000000000000000001 /* VscpApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A00000000000000000002 /* VscpApp.swift */; };
+		5C1A00000000000000000003 /* WebViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A00000000000000000004 /* WebViewController.swift */; };
+		5C1A00000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C1A00000000000000000006 /* Assets.xcassets */; };
+		5C1A00000000000000000007 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 5C1A00000000000000000008 /* Settings.bundle */; };
+		5C1A00000000000000000009 /* www in Resources */ = {isa = PBXBuildFile; fileRef = 5C1A0000000000000000000A /* www */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		5C1A00000000000000000002 /* VscpApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VscpApp.swift; sourceTree = "<group>"; };
+		5C1A00000000000000000004 /* WebViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewController.swift; sourceTree = "<group>"; };
+		5C1A00000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5C1A00000000000000000008 /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; path = Settings.bundle; sourceTree = "<group>"; };
+		5C1A0000000000000000000A /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; name = www; path = ../www; sourceTree = SOURCE_ROOT; };
+		5C1A0000000000000000000B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5C1A0000000000000000000C /* VscpApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VscpApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5C1A0000000000000000000D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5C1A0000000000000000000E = {
+			isa = PBXGroup;
+			children = (
+				5C1A0000000000000000000F /* VscpApp */,
+				5C1A00000000000000000010 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5C1A0000000000000000000F /* VscpApp */ = {
+			isa = PBXGroup;
+			children = (
+				5C1A00000000000000000002 /* VscpApp.swift */,
+				5C1A00000000000000000004 /* WebViewController.swift */,
+				5C1A0000000000000000000A /* www */,
+				5C1A00000000000000000006 /* Assets.xcassets */,
+				5C1A00000000000000000008 /* Settings.bundle */,
+				5C1A0000000000000000000B /* Info.plist */,
+			);
+			path = VscpApp;
+			sourceTree = "<group>";
+		};
+		5C1A00000000000000000010 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5C1A0000000000000000000C /* VscpApp.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5C1A00000000000000000011 /* VscpApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C1A00000000000000000012 /* Build configuration list for PBXNativeTarget "VscpApp" */;
+			buildPhases = (
+				5C1A00000000000000000013 /* Sources */,
+				5C1A0000000000000000000D /* Frameworks */,
+				5C1A00000000000000000014 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VscpApp;
+			productName = VscpApp;
+			productReference = 5C1A0000000000000000000C /* VscpApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5C1A00000000000000000015 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					5C1A00000000000000000011 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 5C1A00000000000000000016 /* Build configuration list for PBXProject "VscpApp" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5C1A0000000000000000000E;
+			productRefGroup = 5C1A00000000000000000010 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5C1A00000000000000000011 /* VscpApp */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5C1A00000000000000000014 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C1A00000000000000000009 /* www in Resources */,
+				5C1A00000000000000000005 /* Assets.xcassets in Resources */,
+				5C1A00000000000000000007 /* Settings.bundle in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5C1A00000000000000000013 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C1A00000000000000000001 /* VscpApp.swift in Sources */,
+				5C1A00000000000000000003 /* WebViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		5C1A00000000000000000017 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		5C1A00000000000000000018 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5C1A00000000000000000019 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = {{VERSION_CODE}};
+				DEVELOPMENT_TEAM = "{{IOS_TEAM}}";
+				INFOPLIST_FILE = VscpApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = "{{VERSION_NAME}}";
+				PRODUCT_BUNDLE_IDENTIFIER = "{{APP_ID}}";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5C1A0000000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = {{VERSION_CODE}};
+				DEVELOPMENT_TEAM = "{{IOS_TEAM}}";
+				INFOPLIST_FILE = VscpApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = "{{VERSION_NAME}}";
+				PRODUCT_BUNDLE_IDENTIFIER = "{{APP_ID}}";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5C1A00000000000000000016 /* Build configuration list for PBXProject "VscpApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C1A00000000000000000017 /* Debug */,
+				5C1A00000000000000000018 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C1A00000000000000000012 /* Build configuration list for PBXNativeTarget "VscpApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C1A00000000000000000019 /* Debug */,
+				5C1A0000000000000000001A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5C1A00000000000000000015 /* Project object */;
+}

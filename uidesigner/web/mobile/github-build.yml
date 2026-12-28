@@ -1,0 +1,53 @@
+# Builds the Android and the iOS app of {{APP_NAME}}
+# (made with the VSCP Works UI designer). Put this folder in a GitHub
+# repository: the Android app (APK) is then under Actions, in the run's
+# artifacts. The iOS build checks that the app builds; to put it on a
+# phone, build it in Xcode with your Apple account (see README.md).
+
+name: Build the apps
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.11.1"
+      - name: Build the APK
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: {{PROJECT_SLUG}}-android
+          path: android/app/build/outputs/apk/debug/*.apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the app (not signed)
+        run: >
+          xcodebuild -project ios/VscpApp.xcodeproj -scheme VscpApp
+          -configuration Release -sdk iphoneos -destination "generic/platform=iOS"
+          -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
+      - name: Build for the simulator
+        run: >
+          xcodebuild -project ios/VscpApp.xcodeproj -scheme VscpApp
+          -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator"
+          -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
+      - name: Pack the simulator app
+        run: cd ios/build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/{{PROJECT_SLUG}}-ios-simulator.zip" VscpApp.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: {{PROJECT_SLUG}}-ios-simulator
+          path: "{{PROJECT_SLUG}}-ios-simulator.zip"

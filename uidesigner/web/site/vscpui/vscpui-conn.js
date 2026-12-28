@@ -215,9 +215,16 @@
     }
 
     url(defPath) {
-      if (this.cfg.url) return this.cfg.url;
+      // In an Android or iOS app made from the project, the server set in
+      // the app takes the place of a missing or local host: on a phone,
+      // "localhost" is the phone
+      const appHost = VscpUI.appHost();
+      if (this.cfg.url) {
+        if (!appHost) return this.cfg.url;
+        return this.cfg.url.replace(/^(wss?:\/\/)(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i, '$1' + appHost);
+      }
       const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      return proto + (location.hostname || 'localhost') + defPath;
+      return proto + (appHost || location.hostname || 'localhost') + defPath;
     }
 
     // User name and password: from the project, or asked for once per
@@ -658,6 +665,26 @@
 
   // Default key of the VSCP websocket servers (change it on your server!)
   VscpUI.DEFAULT_KEY = '2DBB079A38985AF00EBEEFE22F9FFA0E';
+
+  // The app made from the project (Android or iOS) gives the page the object
+  // VscpAppNative: host() is the server set in the app's settings,
+  // openSettings() opens them. Outside an app there is no such object.
+  VscpUI.inApp = function () {
+    return typeof window !== 'undefined' && !!window.VscpAppNative;
+  };
+  VscpUI.appHost = function () {
+    try {
+      if (!VscpUI.inApp() || typeof window.VscpAppNative.host !== 'function') return '';
+      const h = String(window.VscpAppNative.host() || '').trim();
+      // A host name, an IPv4 address or an [IPv6] address, nothing more
+      return /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)$/i.test(h) ? h : '';
+    } catch (e) {
+      return '';
+    }
+  };
+  VscpUI.appSettings = function () {
+    if (VscpUI.inApp() && typeof window.VscpAppNative.openSettings === 'function') window.VscpAppNative.openSettings();
+  };
 
   VscpUI.connectionTypes = { ws1: Ws1, ws2: Ws2, mqtt: Mqtt };
 

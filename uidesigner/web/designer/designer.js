@@ -2352,6 +2352,7 @@ VscpUI.widget('bigvalue', {
     const pj = U.el('button', 'd-btn', r2);
     pj.textContent = 'The project file';
     pj.onclick = () => download(p.name + '.vscpui.json', JSON.stringify(p, null, 1), 'application/json');
+    appSection(b, p);
     if (api.server) {
       const sec3 = U.el('details', 'd-sec', b);
       sec3.open = !!(api.info && api.info.lan && api.info.lan.enabled);
@@ -2376,6 +2377,561 @@ VscpUI.widget('bigvalue', {
     }
     dlg.button('Close', dlg.close, 'd-btn-primary');
   }
+
+  // Export: an Android and an iOS app (mobile/appgen.js)
+  function appSection(b, p) {
+    const Gen = window.VscpAppGen;
+    if (!Gen) return;
+    const sec = U.el('details', 'd-sec', b);
+    sec.open = !!p.mobileApp;
+    U.el('summary', '', sec).textContent = 'Android and iOS app';
+    U.el('p', 'd-hint', sec).textContent =
+      'An Android Studio project and an Xcode project that show the interface full screen, with its files in the app. Build the Android app on any computer with Android Studio (or Gradle), and the iOS app on a Mac with Xcode. The README in the folder tells how.';
+    const o = Gen.defaults(p);
+    const keep = () => {
+      p.mobileApp = Object.assign({}, o);
+      changed('none');
+    };
+    const txt = (k, label, hint, attrs) => field(sec, label, input('text', o[k], (v) => ((o[k] = v), keep()), attrs), hint);
+    txt('appName', 'App name', 'Shown under the icon');
+    txt('appId', 'App id', 'Unique for the app, as org.example.myhome: an update must keep it');
+    txt('versionName', 'Version', 'As 1.0 or 1.2.3');
+    field(
+      sec,
+      'Build number',
+      input('number', o.versionCode, (v) => ((o.versionCode = parseInt(v, 10)), keep()), { min: 1, step: 1 }),
+      'Raise it for each version you give to others'
+    );
+    txt(
+      'server',
+      'VSCP server',
+      Gen.needsServer(p)
+        ? 'For the connections without a server or with localhost (on a phone, localhost is the phone). Empty: the app asks at the first start. It can be changed in the app.'
+        : 'The connections have servers of their own. A server here is used for connections without one.',
+      { placeholder: '192.168.1.10 or vscp.local' }
+    );
+    field(sec, 'Keep the screen on', input('checkbox', o.keepScreenOn, (v) => ((o.keepScreenOn = v), keep())), 'For a wall panel; can be changed in the app');
+    field(sec, 'Icon colour', input('color', o.iconColor, (v) => ((o.iconColor = v), keep())), 'The background of the icon');
+    const pic = input('file', '', () => {}, { accept: 'image/png,image/jpeg,image/webp,image/svg+xml' });
+    field(sec, 'Icon picture', pic, 'Optional, square, at least 512 x 512. Without one the icon is a gauge.');
+    txt('iosTeam', 'Apple team id', 'Optional: 10 characters, from Xcode (Settings, Accounts). You can also choose the team in Xcode.');
+
+    const make = async () => {
+      const c = Gen.check(o);
+      if (c.errors) throw new Error(c.errors.join('. '));
+      const site = await siteFiles();
+      const icon = pic.files && pic.files[0] ? await appIcons(pic.files[0], c.opts.iconColor) : null;
+      return Gen.generate({
+        project: p,
+        options: c.opts,
+        site,
+        icon,
+        template: async (t) => {
+          const r = await fetch('../mobile/' + t);
+          if (!r.ok) throw new Error('Could not read the template ' + t);
+          return r.text();
+        },
+        deflate: window.CompressionStream ? deflate : null,
+      });
+    };
+    const enc = new TextEncoder();
+    const bytes = (d) => (typeof d === 'string' ? enc.encode(d) : d);
+    const fail = (e) => {
+      out.textContent = e.message;
+      out.className = 'd-error';
+    };
+    const okMsg = (t) => {
+      out.textContent = t;
+      out.className = 'd-hint';
+    };
+    const base = Gen.slug(p.name) + '-app';
+    let dirInput = null;
+    if (api.server) {
+      const def = (api.info && api.info.folders && api.info.folders.sites ? api.info.folders.sites + '/' : '') + base;
+      dirInput = input('text', p.appDir || def, () => {});
+      field(sec, 'Folder', dirInput, 'Made if it does not exist; the files the designer makes are replaced', true);
+    }
+    const r = U.el('div', 'd-row', sec);
+    const out = U.el('div', 'd-hint', sec);
+    if (api.server) {
+      const go = U.el('button', 'd-btn d-btn-primary', r);
+      go.textContent = 'Make the app';
+      go.onclick = async () => {
+        go.disabled = true;
+        try {
+          const files = await make();
+          const dir = dirInput.value.trim();
+          const res = await api.call('POST', 'app/' + encodeURIComponent(p.name), {
+            dir,
+            files: files.map((f) => ({ path: f.path, data: b64(bytes(f.data)) })),
+          });
+          if (p.appDir !== dir) {
+            p.appDir = dir;
+            changed('none');
+          }
+          okMsg(res.files + ' files written to ' + res.dir + '. Open its android folder in Android Studio, or its ios folder in Xcode on a Mac' + (res.android ? ', or build the Android app here.' : '.'));
+          build.hidden = !res.android;
+          build.dataset.dir = res.dir;
+          log('info', 'Made the app of ' + p.name + ' in ' + res.dir);
+        } catch (e) {
+          fail(e);
+        }
+        go.disabled = false;
+      };
+    }
+    const zip = U.el('button', 'd-btn', r);
+    zip.textContent = 'Download as a ZIP file';
+    zip.onclick = async () => {
+      zip.disabled = true;
+      try {
+        const files = await make();
+        download(base + '.zip', makeZip(files.map((f) => ({ path: base + '/' + f.path, data: bytes(f.data) }))), 'application/zip');
+        okMsg('Unpack it and see README.md in it.');
+      } catch (e) {
+        fail(e);
+      }
+      zip.disabled = false;
+    };
+    // The Android app built here, when VSCP Works finds Gradle and the Android SDK
+    const build = U.el('button', 'd-btn', r);
+    build.textContent = 'Build the Android app';
+    build.hidden = true;
+    const logBox = U.el('pre', 'd-buildlog', sec);
+    logBox.hidden = true;
+    build.onclick = async () => {
+      build.disabled = true;
+      logBox.hidden = false;
+      logBox.textContent = '';
+      try {
+        await api.call('POST', 'app-build', { dir: build.dataset.dir });
+        for (;;) {
+          await new Promise((res) => setTimeout(res, 1500));
+          const st = await api.call('GET', 'app-build');
+          logBox.textContent = st.log || '';
+          logBox.scrollTop = logBox.scrollHeight;
+          if (st.running) continue;
+          if (st.ok) okMsg('The Android app: ' + st.apk + '. Install it with adb install -r, or copy it to the phone.');
+          else fail(new Error(st.error || 'The build failed: see the log'));
+          break;
+        }
+      } catch (e) {
+        fail(e);
+      }
+      build.disabled = false;
+    };
+  }
+
+  function b64(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  async function deflate(u8) {
+    const cs = new CompressionStream('deflate');
+    const res = new Response(new Blob([u8]).stream().pipeThrough(cs));
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  // The icons from a picture: Android's foreground (432 x 432, the picture
+  // in the middle 288, where every launcher shows it) and iOS (1024 x 1024,
+  // no transparency: the icon colour behind the picture)
+  async function appIcons(file, bg) {
+    let img;
+    try {
+      img = await createImageBitmap(file);
+    } catch (e) {
+      // SVG: through an <img>
+      img = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = () => rej(new Error('Could not read the picture ' + file.name));
+        i.src = URL.createObjectURL(file);
+      });
+    }
+    const draw = (size, inner, fill) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      if (fill) {
+        g.fillStyle = fill;
+        g.fillRect(0, 0, size, size);
+      }
+      const w = img.width || size;
+      const h = img.height || size;
+      const k = inner / Math.max(w, h);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+      if (!fill) return new Promise((res) => c.toBlob((bl) => bl.arrayBuffer().then((a) => res(new Uint8Array(a))), 'image/png'));
+      // The App Store takes no icon with an alpha channel: RGB only
+      const px = g.getImageData(0, 0, size, size).data;
+      const rgb = new Uint8Array(size * size * 3);
+      for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+        rgb[j] = px[i];
+        rgb[j + 1] = px[i + 1];
+        rgb[j + 2] = px[i + 2];
+      }
+      return window.VscpAppGen.png(size, rgb, window.CompressionStream ? deflate : null);
+    };
+    return { android: await draw(432, 288, null), ios: await draw(1024, 1024, bg) };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Snippets: widgets, or a whole page, to use again in other projects
+  // ---------------------------------------------------------------------------
+  //
+  // A snippet file (name.vscpsnip.json) holds the widgets with their code,
+  // and what they need from the project: the custom widgets they are made
+  // with, the connections they name (without passwords) and the variables
+  // they use. With "page" it is a whole page, added as a new page.
+
+  const SNIPPET_FORMAT = 'vscp-ui-snippet/1';
+  const SNIPPET_EXT = '.vscpsnip.json';
+
+  // Every value of the widgets' properties (deep), for what they name
+  function eachProp(v, fn, key) {
+    if (Array.isArray(v)) v.forEach((x) => eachProp(x, fn, key));
+    else if (v && typeof v === 'object') for (const k of Object.keys(v)) eachProp(v[k], fn, k);
+    else fn(key, v);
+  }
+
+  function makeSnippet(widgets, pg, name, description) {
+    const p = S.project;
+    const ws = widgets.map((w) => U.clone(w));
+    const types = new Set(ws.map((w) => w.type));
+    const conns = new Set();
+    for (const w of ws) eachProp(w.props, (k, v) => k === 'conn' && v && conns.add(v));
+    const text = JSON.stringify(ws) + (pg ? JSON.stringify(pg.scripts || {}) : '');
+    const used = (n) => new RegExp('(^|[^A-Za-z0-9_$])' + n.replace(/[$]/g, '\\$') + '($|[^A-Za-z0-9_$])').test(text);
+    const customTypes = (src) => Array.from(String(src).matchAll(/VscpUI\.widget\(\s*['"`]([^'"`]+)/g), (m) => m[1]);
+    const snip = {
+      format: SNIPPET_FORMAT,
+      name: name,
+      description: description || '',
+      created: new Date().toISOString(),
+      widgets: ws,
+      customWidgets: (p.customWidgets || []).filter((cw) => customTypes(cw.source).some((t) => types.has(t))).map((cw) => ({ name: cw.name, source: cw.source })),
+      connections: (p.connections || [])
+        .filter((c) => conns.has(c.name))
+        .map((c) => {
+          const o = U.clone(c);
+          // A snippet is passed around: no secrets in it
+          delete o.password;
+          delete o.default;
+          o.askCredentials = true;
+          return o;
+        }),
+      variables: (p.variables || []).filter((v) => v.name && used(v.name)).map((v) => U.clone(v)),
+    };
+    if (pg) {
+      snip.page = { name: pg.name, title: pg.title, icon: pg.icon, scripts: U.clone(pg.scripts || {}) };
+      for (const k of Object.keys(pg)) if (!['id', 'widgets', 'name', 'title', 'icon', 'scripts'].includes(k)) snip.page[k] = U.clone(pg[k]);
+    }
+    return snip;
+  }
+
+  function checkSnippet(snip) {
+    if (!snip || typeof snip !== 'object' || snip.format !== SNIPPET_FORMAT || !Array.isArray(snip.widgets)) throw new Error('Not a VSCP UI snippet');
+    for (const w of snip.widgets) if (!w || typeof w.type !== 'string' || typeof w.name !== 'string') throw new Error('The snippet has a widget without a type or a name');
+  }
+
+  // Put a snippet in the project; returns what was done, for the user
+  function insertSnippet(snip) {
+    checkSnippet(snip);
+    const p = S.project;
+    const notes = [];
+    willChange();
+
+    // What the widgets need: custom widgets first, so their types are known
+    for (const cw of snip.customWidgets || []) {
+      const have = p.customWidgets.find((x) => x.name === cw.name);
+      if (!have) {
+        p.customWidgets.push({ name: cw.name, source: cw.source });
+        notes.push('custom widget ' + cw.name + ' added');
+      } else if (have.source !== cw.source) notes.push('custom widget ' + cw.name + ': the project has its own, kept');
+    }
+    loadCustomWidgets();
+    for (const c of snip.connections || []) {
+      if (p.connections.some((x) => x.name === c.name)) continue;
+      p.connections.push(Object.assign(U.clone(c), { default: false }));
+      notes.push('connection ' + c.name + ' added (check its server and login in Settings)');
+    }
+    if ((snip.variables || []).length) {
+      p.variables = p.variables || [];
+      for (const v of snip.variables) {
+        if (p.variables.some((x) => x.name === v.name)) continue;
+        p.variables.push(U.clone(v));
+        notes.push('variable ' + v.name + ' added');
+      }
+    }
+
+    // A whole page, or the widgets on this page
+    let target = page();
+    if (snip.page) {
+      let name = snip.page.name || snip.name || 'Page';
+      const base = name;
+      for (let i = 2; p.pages.some((x) => x.name === name); i++) name = base + ' ' + i;
+      target = Object.assign(U.clone(snip.page), { id: newId('p'), name, widgets: [] });
+      target.scripts = target.scripts || {};
+      p.pages.push(target);
+    }
+
+    // New ids, and names that are free (references among them follow)
+    const renamed = {};
+    const ws = [];
+    for (const src of snip.widgets) {
+      const def = defOf(src);
+      if (def.slot && target.widgets.concat(ws).some((w) => defOf(w).slot === def.slot)) {
+        notes.push(src.name + ' left out: the page has a ' + def.title.toLowerCase() + ' already');
+        continue;
+      }
+      const w = U.clone(src);
+      w.id = newId('w');
+      w.props = w.props || {};
+      const taken = new Set(allWidgets().map((x) => x.w.name).concat(ws.map((x) => x.name)));
+      if (taken.has(w.name)) {
+        let i = 2;
+        const b = w.name.replace(/\d+$/, '') || w.type;
+        while (taken.has(b + i)) i++;
+        renamed[w.name] = b + i;
+        w.name = b + i;
+      }
+      ws.push(w);
+    }
+    const olds = Object.keys(renamed);
+    if (olds.length) {
+      const fixText = (t) => {
+        let r = String(t);
+        for (const o of olds) {
+          const e = o.replace(/[$]/g, '\\$');
+          r = r.replace(new RegExp('\\bw\\.' + e + '(?![A-Za-z0-9_$])', 'g'), 'w.' + renamed[o]).replace(new RegExp('w\\[([\'"])' + e + '\\1\\]', 'g'), "w['" + renamed[o] + "']");
+        }
+        return r;
+      };
+      const fixProps = (v) => {
+        if (Array.isArray(v)) return v.map(fixProps);
+        if (v && typeof v === 'object') {
+          for (const k of Object.keys(v)) {
+            if (k === 'widget' && typeof v[k] === 'string' && renamed[v[k]]) v[k] = renamed[v[k]];
+            else v[k] = fixProps(v[k]);
+          }
+        }
+        return v;
+      };
+      for (const w of ws) {
+        fixProps(w.props);
+        if (w.scripts) for (const k of Object.keys(w.scripts)) w.scripts[k] = fixText(w.scripts[k]);
+      }
+      if (snip.page) for (const k of Object.keys(target.scripts)) target.scripts[k] = fixText(target.scripts[k]);
+      notes.push('renamed: ' + olds.map((o) => o + ' → ' + renamed[o]).join(', '));
+    }
+
+    // On this page: below what is there, for each device
+    if (!snip.page) {
+      const devices = new Set();
+      for (const w of ws) for (const d of Object.keys(w.layout || {})) devices.add(d);
+      for (const d of devices) {
+        let bottom = 0;
+        for (const w of target.widgets) {
+          const l = w.layout && w.layout[d];
+          if (l) bottom = Math.max(bottom, l.y + l.h);
+        }
+        const top = Math.min(...ws.filter((w) => w.layout && w.layout[d]).map((w) => w.layout[d].y));
+        for (const w of ws) if (w.layout && w.layout[d]) w.layout[d].y += bottom - top;
+      }
+    }
+    target.widgets.push(...ws);
+    changed();
+    if (snip.page) showPageById(target.id);
+    else {
+      S.selected = ws.length ? ws[0].id : null;
+      refreshAll();
+    }
+    renderPalette();
+    const msg = 'Added the snippet ' + (snip.name || '') + ': ' + ws.length + ' widget' + (ws.length === 1 ? '' : 's') + (snip.page ? ' on the new page ' + target.name : '');
+    log('info', msg + (notes.length ? '; ' + notes.join('; ') : ''));
+    toast(msg + (notes.length ? '. ' + notes.join('. ') + '.' : '.'));
+  }
+
+  async function readSnippetFile(file) {
+    if (file.size > 32 * 1024 * 1024) throw new Error('The file is too large for a snippet');
+    let snip;
+    try {
+      snip = JSON.parse(await file.text());
+    } catch (e) {
+      throw new Error(file.name + ' is not JSON: ' + e.message);
+    }
+    checkSnippet(snip);
+    return snip;
+  }
+
+  function openSnippets(selectedIds) {
+    const dlg = dialog('Snippets');
+    const b = dlg.body;
+    const pg = page();
+    U.el('p', '', b).textContent =
+      'A snippet is a part of an interface to use again: widgets with their code, or a whole page. It takes along the custom widgets, connections (without passwords) and variables the widgets need.';
+
+    // Save
+    const sec = U.el('details', 'd-sec', b);
+    sec.open = true;
+    U.el('summary', '', sec).textContent = 'Save a snippet from the page ' + pg.name;
+    const chosen = new Set(selectedIds && selectedIds.length ? selectedIds : []);
+    const whole = input('checkbox', !chosen.size, (v) => {
+      list.classList.toggle('d-disabled', v);
+    });
+    field(sec, 'The whole page', whole, 'With all its widgets, its settings and its code: it is added as a new page');
+    const list = U.el('div', 'd-list d-snip-list' + (!chosen.size ? ' d-disabled' : ''), sec);
+    for (const w of pg.widgets) {
+      const it = U.el('label', 'd-list-item', list);
+      const cb = U.el('input', '', it);
+      cb.type = 'checkbox';
+      cb.checked = chosen.has(w.id);
+      cb.onchange = () => {
+        if (cb.checked) chosen.add(w.id);
+        else chosen.delete(w.id);
+        if (cb.checked && whole.checked) {
+          whole.checked = false;
+          list.classList.remove('d-disabled');
+        }
+      };
+      U.el('span', 'd-grow', it).textContent = w.name;
+      U.el('span', 'd-badge', it).textContent = defOf(w).title || w.type;
+    }
+    const nameIn = input('text', (chosen.size === 1 ? findWidget([...chosen][0]).w.name : pg.name).replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 64), () => {});
+    field(sec, 'Name', nameIn, 'Letters, digits, _ . and -; the file name too');
+    const descIn = input('text', '', () => {});
+    field(sec, 'Description', descIn, 'Optional: what it is for');
+    const out = U.el('div', 'd-hint', sec);
+    const build = () => {
+      const name = nameIn.value.trim();
+      if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/.test(name) || name.includes('..')) throw new Error('Give the snippet a name: letters, digits, _ . and -');
+      const ws = whole.checked ? pg.widgets : pg.widgets.filter((w) => chosen.has(w.id));
+      if (!ws.length && !whole.checked) throw new Error('Choose the widgets, or the whole page');
+      return makeSnippet(ws, whole.checked ? pg : null, name, descIn.value.trim());
+    };
+    const r = U.el('div', 'd-row', sec);
+    if (api.server) {
+      const keep = U.el('button', 'd-btn d-btn-primary', r);
+      keep.textContent = 'Save in the library';
+      keep.onclick = async () => {
+        try {
+          const snip = build();
+          await api.call('PUT', 'snippets/' + encodeURIComponent(snip.name), snip);
+          out.textContent = 'Saved in the snippet library as ' + snip.name + '.';
+          out.className = 'd-hint';
+          drawLib();
+        } catch (e) {
+          out.textContent = e.message;
+          out.className = 'd-error';
+        }
+      };
+    }
+    const dl = U.el('button', 'd-btn', r);
+    dl.textContent = 'Download';
+    dl.onclick = () => {
+      try {
+        const snip = build();
+        download(snip.name + SNIPPET_EXT, JSON.stringify(snip, null, 1), 'application/json');
+      } catch (e) {
+        out.textContent = e.message;
+        out.className = 'd-error';
+      }
+    };
+
+    // Add
+    const sec2 = U.el('details', 'd-sec', b);
+    sec2.open = true;
+    U.el('summary', '', sec2).textContent = 'Add a snippet to the page ' + pg.name;
+    const libBox = U.el('div', '', sec2);
+    const drawLib = async () => {
+      if (!api.server) return;
+      libBox.innerHTML = '';
+      let items = [];
+      try {
+        items = await api.call('GET', 'snippets');
+      } catch (e) {
+        U.el('div', 'd-error', libBox).textContent = e.message;
+        return;
+      }
+      if (!items.length) {
+        U.el('div', 'd-hint', libBox).textContent = 'The snippet library ' + ((api.info && api.info.folders && api.info.folders.snippets) || '') + ' is empty.';
+        return;
+      }
+      const l = U.el('div', 'd-list', libBox);
+      for (const sn of items) {
+        const it = U.el('div', 'd-list-item', l);
+        const t = U.el('span', 'd-grow', it);
+        t.innerHTML = esc(sn.name) + (sn.description ? '<br><small class="d-hint">' + esc(sn.description) + '</small>' : '');
+        U.el('span', 'd-badge', it).textContent = sn.page ? 'page' : sn.widgets + ' widget' + (sn.widgets === 1 ? '' : 's');
+        const add = U.el('button', 'd-btn d-btn-small', it);
+        add.textContent = 'Add';
+        add.onclick = async () => {
+          try {
+            insertSnippet(await api.call('GET', 'snippets/' + encodeURIComponent(sn.name)));
+            dlg.close();
+          } catch (e) {
+            toast(e.message, true);
+          }
+        };
+        const del = U.el('button', 'd-btn d-btn-small d-btn-danger', it);
+        del.textContent = 'Delete';
+        del.onclick = async () => {
+          if (!confirm('Delete the snippet ' + sn.name + ' from the library?')) return;
+          try {
+            await api.call('DELETE', 'snippets/' + encodeURIComponent(sn.name));
+            drawLib();
+          } catch (e) {
+            toast(e.message, true);
+          }
+        };
+      }
+    };
+    drawLib();
+    const r2 = U.el('div', 'd-row', sec2);
+    const fileBtn = U.el('button', 'd-btn', r2);
+    fileBtn.textContent = 'From a file…';
+    const fileIn = input('file', '', () => {}, { accept: SNIPPET_EXT + ',.json,application/json' });
+    fileIn.hidden = true;
+    r2.appendChild(fileIn);
+    fileBtn.onclick = () => fileIn.click();
+    fileIn.onchange = async () => {
+      const f = fileIn.files && fileIn.files[0];
+      if (!f) return;
+      try {
+        insertSnippet(await readSnippetFile(f));
+        dlg.close();
+      } catch (e) {
+        toast(e.message, true);
+      }
+      fileIn.value = '';
+    };
+    if (S.clipboard) {
+      const clip = U.el('button', 'd-btn', r2);
+      clip.textContent = 'The copied widget';
+      clip.title = 'Paste the widget copied with Ctrl+C or Copy';
+      clip.onclick = () => {
+        insertSnippet(makeSnippet([S.clipboard], null, S.clipboard.name, ''));
+        dlg.close();
+      };
+    }
+    dlg.button('Close', dlg.close, 'd-btn-primary');
+  }
+
+  // A snippet file dropped on the designer is added to the page
+  document.addEventListener('dragover', (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.items || []).some((i) => i.kind === 'file')) e.preventDefault();
+  });
+  document.addEventListener('drop', async (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f || !/\.vscpsnip\.json$/i.test(f.name) || !S.project) return;
+    e.preventDefault();
+    try {
+      insertSnippet(await readSnippetFile(f));
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
 
   async function preview() {
     if (!(await save())) return;
@@ -2516,6 +3072,7 @@ VscpUI.widget('bigvalue', {
     item('Code…', () => openCode({ kind: 'widget', id, event: def.defaultEvent || def.events[0] }));
     item('Duplicate', () => duplicateWidget(id));
     item('Copy', () => (S.clipboard = U.clone(wx.w)));
+    item('Save as a snippet…', () => openSnippets([id]));
     if (def.visual && !def.slot) {
       U.el('hr', '', m);
       item('Bring to front', () => bringTo(id, true));
@@ -2638,6 +3195,7 @@ VscpUI.widget('bigvalue', {
   }
   S.makeZip = makeZip;
   S.siteFiles = siteFiles;
+  S.snippets = { make: makeSnippet, insert: insertSnippet, open: openSnippets };
 
   // ---------------------------------------------------------------------------
   // Start
@@ -2660,6 +3218,7 @@ VscpUI.widget('bigvalue', {
       else if (c === 'run') setMode(S.mode === 'run' ? 'design' : 'run');
       else if (c === 'preview') preview();
       else if (c === 'export') openExport();
+      else if (c === 'snippets') openSnippets(S.selected ? [S.selected] : []);
       else if (c === 'clearConsole') $('#consoleBody').innerHTML = '';
       else if (c === 'toggleConsole') {
         const cl = $('#console').classList.toggle('d-closed');

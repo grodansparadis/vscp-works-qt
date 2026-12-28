@@ -637,6 +637,7 @@
         { value: 'back', label: 'go back' },
         { value: 'forward', label: 'go forward' },
         { value: 'menu', label: 'open the menu' },
+        { value: 'appSettings', label: 'open the app settings (Android and iOS app)' },
         { value: 'function', label: 'call a function' },
         { value: 'variable', label: 'set a variable' },
         { value: 'toggle', label: 'toggle a variable' },
@@ -1263,6 +1264,17 @@
           this.showPage(p.cfg.id);
         };
       }
+      // In the Android or iOS app: its settings (the VSCP server)
+      if (!this.design && VscpUI.inApp && VscpUI.inApp()) {
+        const a = U.el('a', 'vui-drawer-settings', d);
+        a.href = '#';
+        a.textContent = 'Settings';
+        a.onclick = (e) => {
+          e.preventDefault();
+          this.toggleDrawer(false);
+          VscpUI.appSettings();
+        };
+      }
     }
 
     toggleDrawer(open) {
@@ -1524,6 +1536,10 @@
             return this.forward();
           case 'menu':
             return this.toggleDrawer(true);
+          case 'appSettings':
+            if (VscpUI.inApp && VscpUI.inApp()) VscpUI.appSettings();
+            else this.toast('The settings are in the Android and iOS app');
+            return;
           case 'function':
             return this.callFunction(t, expr(p.actionValue, []), w);
           case 'variable':
@@ -1889,6 +1905,7 @@
         back: () => app.back(),
         forward: () => app.forward(),
         menu: (open) => app.toggleDrawer(open),
+        appSettings: () => VscpUI.appSettings && VscpUI.appSettings(),
         send: (ev) => {
           if (!ev) return false;
           const e = Object.assign({}, ev);

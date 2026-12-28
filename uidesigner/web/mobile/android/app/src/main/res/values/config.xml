@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ask for the server at the first start: a connection of the interface
+         has no server of its own (or "localhost") -->
+    <bool name="needs_server">{{NEEDS_SERVER}}</bool>
+    <bool name="keep_screen_on">{{KEEP_SCREEN_ON}}</bool>
+    <color name="ic_launcher_background">{{ICON_COLOR}}</color>
+    <color name="window_background">{{WINDOW_BG}}</color>
+</resources>

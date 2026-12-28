@@ -119,6 +119,8 @@
       if (p.status) {
         this.state.dot = U.el('span', '', el);
         statusDot(this.app, this.state.dot);
+        // In the Android or iOS app the dot opens the settings (the server)
+        if (!this.app.design && VscpUI.inApp()) this.state.dot.onclick = () => VscpUI.appSettings();
       }
     },
     value(v) {

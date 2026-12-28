@@ -10,6 +10,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 - vscp library b77097bc: VSCP event dates read from JSON and XML were one month late, and the legacy JSON key `vscpObId` is read
 - UI designer: the widget icons are in colour, one colour per category (palette, logic tray, properties header), and the properties pane has a soft background with each property group as a card in its own colour
 - Realtime measurement window: it has the dark or light theme of the session window that opened it, and changes with it when the session's theme is switched (also the diagram and the gauge). The GUID's name and the sensor's name, when they are named, are shown in the window's title and source line.
+- UI designer: Export makes an Android app (Android Studio project, Kotlin) and an iOS app (Xcode project, Swift) that show the interface full screen with its files in the app, with the VSCP server set in the app, a GitHub Actions workflow and an Android build from the designer when Gradle and the Android SDK are found; also `uidesigner/tools/vscpui-app.js` on the command line
+- UI designer: snippets, widgets or a whole page with what they need (custom widgets, connections without passwords, variables), saved in a library or as `.vscpsnip.json` files and added to other projects
 
 ## v26.12.35 - 2026-12-25
 

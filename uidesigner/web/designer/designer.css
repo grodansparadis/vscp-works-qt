@@ -1105,3 +1105,32 @@ textarea {
   font-weight: 600;
   padding: 0 4px;
 }
+
+/* The log of an Android build (Export, Android and iOS app) */
+.d-buildlog {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #cbd5e1;
+  font: 11px/1.45 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+}
+
+/* Snippets: the widgets of the page to choose from */
+.d-snip-list {
+  max-height: 220px;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+.d-snip-list .d-list-item {
+  cursor: pointer;
+}
+.d-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}

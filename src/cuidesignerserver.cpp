@@ -41,8 +41,11 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QNetworkInterface>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QTcpServer>
 
 #include <sqlite3.h>
@@ -81,6 +84,51 @@ safeRelPath(const QString& p)
   return true;
 }
 
+// A path in an app folder made by the designer: as safeRelPath, but
+// .gitignore and .github are allowed
+bool
+appRelPath(const QString& p)
+{
+  if (p.isEmpty() || p.startsWith('/') || p.contains('\\') || p.contains(':')) {
+    return false;
+  }
+  for (const QString& part : p.split('/')) {
+    if (part.isEmpty() || part == "." || part == "..") {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The folder of an export: a full path of its own (~/ is the home folder)
+QString
+exportDir(QString dir, const QString& def, QString& error)
+{
+  dir = dir.trimmed();
+  if (dir.isEmpty()) {
+    dir = def;
+  }
+  if (dir.startsWith("~/")) {
+    dir = QDir::homePath() + dir.mid(1);
+  }
+  if (!QDir::isAbsolutePath(dir)) {
+    error = "Give the folder as a full path";
+    return QString();
+  }
+  dir = QDir::cleanPath(dir);
+  if (dir == QDir::rootPath() || dir == QDir::homePath()) {
+    error = "Choose a folder of its own";
+    return QString();
+  }
+  return dir;
+}
+
+// Largest app folder accepted from the designer
+const qsizetype MAX_APP = 96 * 1024 * 1024;
+
+// The last part of a build log that is kept
+const qsizetype MAX_BUILD_LOG = 64 * 1024;
+
 } // namespace
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -99,7 +147,9 @@ CUiDesignerServer::CUiDesignerServer(const QString& shareFolder, QObject* parent
   m_projectsFolder = base + "projects";
   m_widgetsFolder  = base + "widgets";
   m_sitesFolder    = base + "sites";
+  m_snippetsFolder = base + "snippets";
   QDir().mkpath(m_projectsFolder);
+  QDir().mkpath(m_snippetsFolder);
   QDir().mkpath(m_widgetsFolder);
   QDir().mkpath(m_sitesFolder);
 
@@ -117,6 +167,12 @@ CUiDesignerServer::CUiDesignerServer(const QString& shareFolder, QObject* parent
 CUiDesignerServer::~CUiDesignerServer()
 {
   stop();
+  // An Android build that still runs is stopped with VSCP Works
+  if (m_appBuild) {
+    m_appBuild->disconnect(this);
+    m_appBuild->kill();
+    m_appBuild->waitForFinished(3000);
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -305,7 +361,7 @@ CUiDesignerServer::handleLocal(const QHttpServerRequest& req, QHttpServerRespond
   if (rel.endsWith('/')) {
     rel += "index.html";
   }
-  if ((rel.startsWith("designer/") || rel.startsWith("site/")) && serveFile(rel, resp)) {
+  if ((rel.startsWith("designer/") || rel.startsWith("site/") || rel.startsWith("mobile/")) && serveFile(rel, resp)) {
     return;
   }
   sendError(resp, 404, "Not found");
@@ -541,6 +597,31 @@ CUiDesignerServer::handleApi(const QString& path, const QHttpServerRequest& req,
     return;
   }
 
+  // snippets, snippets/<name>: the snippet library
+  if (!parts.isEmpty() && parts[0] == "snippets" && parts.size() <= 2) {
+    handleSnippets(parts, req, resp);
+    return;
+  }
+
+  // POST app/<name> {dir, files: [{path, data (base64)}]}: the Android and
+  // iOS app the designer made (mobile/appgen.js)
+  if (parts.size() == 2 && parts[0] == "app" && method == M::Post) {
+    writeApp(parts[1], req, resp);
+    return;
+  }
+
+  // POST app-build {dir}: build the Android app made in dir
+  // GET app-build: how the build goes
+  if (path == "app-build") {
+    if (method == M::Post) {
+      startAppBuild(req, resp);
+    }
+    else {
+      sendJson(resp, QJsonDocument(appBuildState()));
+    }
+    return;
+  }
+
   // POST lan {enable}
   if (path == "lan" && method == M::Post) {
     bool enable = QJsonDocument::fromJson(req.body()).object()["enable"].toBool();
@@ -613,6 +694,314 @@ CUiDesignerServer::serveFile(const QString& relPath, QHttpServerResponder& resp)
   h.append("X-Content-Type-Options", "nosniff");
   resp.write(f.readAll(), h, QHttpServerResponder::StatusCode::Ok);
   return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Snippets: widgets or a page to use again (name.vscpsnip.json)
+//
+
+void
+CUiDesignerServer::handleSnippets(const QStringList& parts, const QHttpServerRequest& req, QHttpServerResponder& resp)
+{
+  using M           = QHttpServerRequest::Method;
+  const auto method = req.method();
+  const QString ext = ".vscpsnip.json";
+
+  // GET snippets: name, description and size of each
+  if (parts.size() == 1) {
+    if (method != M::Get) {
+      sendError(resp, 405, "Method not allowed");
+      return;
+    }
+    QJsonArray arr;
+    QDir dir(m_snippetsFolder);
+    for (const QFileInfo& fi : dir.entryInfoList({ "*" + ext }, QDir::Files, QDir::Name | QDir::IgnoreCase)) {
+      QFile f(fi.absoluteFilePath());
+      if (fi.size() > MAX_PROJECT || !f.open(QIODevice::ReadOnly)) {
+        continue;
+      }
+      const QJsonObject s = QJsonDocument::fromJson(f.readAll()).object();
+      if (s["format"].toString() != "vscp-ui-snippet/1") {
+        continue;
+      }
+      QJsonObject o;
+      o["name"]        = fi.fileName().chopped(ext.size());
+      o["description"] = s["description"].toString();
+      o["widgets"]     = static_cast<int>(s["widgets"].toArray().size());
+      o["page"]        = s["page"].isObject();
+      arr.append(o);
+    }
+    sendJson(resp, QJsonDocument(arr));
+    return;
+  }
+
+  const QString name = parts[1];
+  if (!validProjectName(name)) {
+    sendError(resp, 400, "Invalid snippet name");
+    return;
+  }
+  const QString path = m_snippetsFolder + "/" + name + ext;
+
+  if (method == M::Get) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+      sendError(resp, 404, "No such snippet");
+      return;
+    }
+    QHttpHeaders h;
+    h.append(QHttpHeaders::WellKnownHeader::ContentType, "application/json");
+    h.append(QHttpHeaders::WellKnownHeader::CacheControl, "no-store");
+    resp.write(f.readAll(), h, QHttpServerResponder::StatusCode::Ok);
+    return;
+  }
+  if (method == M::Put) {
+    const QByteArray body = req.body();
+    if (body.size() > MAX_PROJECT) {
+      sendError(resp, 413, "The snippet is too large");
+      return;
+    }
+    QJsonParseError pe;
+    const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject() ||
+        doc.object()["format"].toString() != "vscp-ui-snippet/1" || !doc.object()["widgets"].isArray()) {
+      sendError(resp, 400, "Not a VSCP UI snippet");
+      return;
+    }
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(body) != body.size() || !f.commit()) {
+      sendError(resp, 500, "Could not save: " + f.errorString());
+      return;
+    }
+    QJsonObject o;
+    o["ok"] = true;
+    sendJson(resp, QJsonDocument(o));
+    return;
+  }
+  if (method == M::Delete) {
+    // Kept in a folder of deleted snippets, in case
+    if (!QFile::exists(path)) {
+      sendError(resp, 404, "No such snippet");
+      return;
+    }
+    QDir().mkpath(m_snippetsFolder + "/deleted");
+    const QString to = m_snippetsFolder + "/deleted/" + name + "-" +
+                       QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") + ext;
+    if (!QFile::rename(path, to)) {
+      sendError(resp, 500, "Could not delete the snippet");
+      return;
+    }
+    QJsonObject o;
+    o["ok"] = true;
+    sendJson(resp, QJsonDocument(o));
+    return;
+  }
+  sendError(resp, 405, "Method not allowed");
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// The Android and iOS app
+//
+
+void
+CUiDesignerServer::writeApp(const QString& name, const QHttpServerRequest& req, QHttpServerResponder& resp)
+{
+  if (!validProjectName(name)) {
+    sendError(resp, 400, "Invalid project name");
+    return;
+  }
+  const QByteArray body = req.body();
+  if (body.size() > MAX_APP * 4 / 3 + 65536) {
+    sendError(resp, 413, "The app is too large");
+    return;
+  }
+  QJsonParseError pe;
+  const QJsonObject o = QJsonDocument::fromJson(body, &pe).object();
+  if (pe.error != QJsonParseError::NoError) {
+    sendError(resp, 400, "Not JSON: " + pe.errorString());
+    return;
+  }
+  QString err;
+  const QString dir = exportDir(o["dir"].toString(), m_sitesFolder + "/" + name + "-app", err);
+  if (dir.isEmpty()) {
+    sendError(resp, 400, err);
+    return;
+  }
+  const QJsonArray files = o["files"].toArray();
+  if (files.isEmpty() || files.size() > 5000) {
+    sendError(resp, 400, "No files, or too many");
+    return;
+  }
+  // All of it is checked before anything is written
+  QList<QPair<QString, QByteArray>> list;
+  qsizetype total = 0;
+  for (const QJsonValue& v : files) {
+    const QString rel = v.toObject()["path"].toString();
+    if (!appRelPath(rel)) {
+      sendError(resp, 400, "Not a path in the app: " + rel);
+      return;
+    }
+    auto dec = QByteArray::fromBase64Encoding(v.toObject()["data"].toString().toLatin1(),
+                                              QByteArray::AbortOnBase64DecodingErrors);
+    if (!dec) {
+      sendError(resp, 400, "Not base64: " + rel);
+      return;
+    }
+    total += dec.decoded.size();
+    if (total > MAX_APP) {
+      sendError(resp, 413, "The app is too large");
+      return;
+    }
+    list.append({ rel, dec.decoded });
+  }
+  if (!QDir().mkpath(dir)) {
+    sendError(resp, 500, "Could not make the folder " + dir);
+    return;
+  }
+  for (const auto& f : list) {
+    const QString target = dir + "/" + f.first;
+    QDir().mkpath(QFileInfo(target).absolutePath());
+    QSaveFile out(target);
+    if (!out.open(QIODevice::WriteOnly) || out.write(f.second) != f.second.size() || !out.commit()) {
+      sendError(resp, 500, "Could not write " + target + ": " + out.errorString());
+      return;
+    }
+  }
+  if (!m_appDirs.contains(dir)) {
+    m_appDirs << dir;
+  }
+  spdlog::info("UI designer: made the app of {} in {}", name.toStdString(), dir.toStdString());
+  QJsonObject r;
+  r["dir"]     = dir;
+  r["files"]   = static_cast<int>(list.size());
+  r["android"] = androidTools(dir, nullptr, nullptr);
+  sendJson(resp, QJsonDocument(r));
+}
+
+// Gradle (the project's gradlew, or gradle on the PATH) and the Android SDK
+bool
+CUiDesignerServer::androidTools(const QString& appDir, QString* gradle, QString* sdk)
+{
+  QString g;
+#ifdef Q_OS_WIN
+  const QString wrapper = appDir + "/android/gradlew.bat";
+#else
+  const QString wrapper = appDir + "/android/gradlew";
+#endif
+  if (QFileInfo(wrapper).isExecutable()) {
+    g = wrapper;
+  }
+  else {
+    g = QStandardPaths::findExecutable("gradle");
+  }
+
+  QStringList places;
+  const QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+  places << env.value("ANDROID_HOME") << env.value("ANDROID_SDK_ROOT");
+#if defined(Q_OS_MACOS)
+  places << QDir::homePath() + "/Library/Android/sdk";
+#elif defined(Q_OS_WIN)
+  places << env.value("LOCALAPPDATA") + "/Android/Sdk";
+#else
+  places << QDir::homePath() + "/Android/Sdk";
+#endif
+  QString s;
+  for (const QString& p : places) {
+    // An SDK with something to build with (Gradle gets what else it needs)
+    if (!p.isEmpty() && (QDir(p + "/platforms").exists() || QDir(p + "/cmdline-tools").exists())) {
+      s = p;
+      break;
+    }
+  }
+  if (gradle) {
+    *gradle = g;
+  }
+  if (sdk) {
+    *sdk = s;
+  }
+  return !g.isEmpty() && !s.isEmpty();
+}
+
+void
+CUiDesignerServer::startAppBuild(const QHttpServerRequest& req, QHttpServerResponder& resp)
+{
+  if (m_appBuild) {
+    sendError(resp, 409, "An Android build runs already");
+    return;
+  }
+  QString err;
+  const QString dir = exportDir(QJsonDocument::fromJson(req.body()).object()["dir"].toString(), QString(), err);
+  // Only a folder the designer made an app in, while VSCP Works runs
+  if (dir.isEmpty() || !m_appDirs.contains(dir) || !QFileInfo::exists(dir + "/android/settings.gradle.kts")) {
+    sendError(resp, 400, "Make the app first");
+    return;
+  }
+  QString gradle;
+  QString sdk;
+  if (!androidTools(dir, &gradle, &sdk)) {
+    sendError(resp, 400,
+              gradle.isEmpty() ? "Gradle is not found: install it, or build in Android Studio"
+                               : "The Android SDK is not found: set ANDROID_HOME, or build in Android Studio");
+    return;
+  }
+
+  m_appBuildLog.clear();
+  m_appBuildError.clear();
+  m_appBuildOk  = false;
+  m_appBuildDir = dir;
+  m_appBuild    = new QProcess(this);
+  QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+  env.insert("ANDROID_HOME", sdk);
+  m_appBuild->setProcessEnvironment(env);
+  m_appBuild->setWorkingDirectory(dir + "/android");
+  m_appBuild->setProcessChannelMode(QProcess::MergedChannels);
+  connect(m_appBuild, &QProcess::readyRead, this, [this]() {
+    m_appBuildLog += m_appBuild->readAll();
+    if (m_appBuildLog.size() > MAX_BUILD_LOG) {
+      m_appBuildLog = m_appBuildLog.right(MAX_BUILD_LOG);
+    }
+  });
+  connect(m_appBuild, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    if (e == QProcess::FailedToStart) {
+      m_appBuildError = "Could not start Gradle: " + m_appBuild->errorString();
+      m_appBuild->deleteLater();
+      m_appBuild = nullptr;
+    }
+  });
+  connect(m_appBuild, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus st) {
+    m_appBuildLog += m_appBuild->readAll();
+    if (m_appBuildLog.size() > MAX_BUILD_LOG) {
+      m_appBuildLog = m_appBuildLog.right(MAX_BUILD_LOG);
+    }
+    m_appBuildOk = st == QProcess::NormalExit && exitCode == 0;
+    if (!m_appBuildOk) {
+      m_appBuildError = "The build failed: see the log";
+    }
+    spdlog::info("UI designer: Android build in {} {}", m_appBuildDir.toStdString(), m_appBuildOk ? "done" : "failed");
+    m_appBuild->deleteLater();
+    m_appBuild = nullptr;
+  });
+  spdlog::info("UI designer: building the Android app in {} with {}", dir.toStdString(), gradle.toStdString());
+  m_appBuildLog = QString("%1 assembleDebug (ANDROID_HOME=%2)\n").arg(gradle, sdk).toUtf8();
+  m_appBuild->start(gradle, { "--no-daemon", "assembleDebug" });
+  sendJson(resp, QJsonDocument(appBuildState()));
+}
+
+QJsonObject
+CUiDesignerServer::appBuildState(void) const
+{
+  QJsonObject o;
+  o["running"] = m_appBuild != nullptr;
+  o["dir"]     = m_appBuildDir;
+  o["log"]     = QString::fromUtf8(m_appBuildLog);
+  o["ok"]      = m_appBuildOk;
+  if (!m_appBuildError.isEmpty()) {
+    o["error"] = m_appBuildError;
+  }
+  const QString apk = m_appBuildDir + "/android/app/build/outputs/apk/debug/app-debug.apk";
+  if (m_appBuildOk && QFileInfo::exists(apk)) {
+    o["apk"] = apk;
+  }
+  return o;
 }
 
 QStringList
@@ -790,6 +1179,7 @@ CUiDesignerServer::info(void) const
   folders["projects"] = m_projectsFolder;
   folders["widgets"]  = m_widgetsFolder;
   folders["sites"]    = m_sitesFolder;
+  folders["snippets"] = m_snippetsFolder;
   QJsonObject lan;
   lan["enabled"] = isLanPreview();
   lan["urls"]    = QJsonArray::fromStringList(lanUrls());

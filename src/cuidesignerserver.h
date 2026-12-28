@@ -38,6 +38,7 @@
 #include <QUrl>
 
 class QHttpServer;
+class QProcess;
 class QHttpServerRequest;
 class QHttpServerResponder;
 class QTcpServer;
@@ -88,6 +89,7 @@ public:
   QString projectsFolder(void) const { return m_projectsFolder; }
   QString widgetsFolder(void) const { return m_widgetsFolder; }
   QString sitesFolder(void) const { return m_sitesFolder; }
+  QString snippetsFolder(void) const { return m_snippetsFolder; }
 
   /// Folder of the designer's web files: the built-in resources, or a
   /// folder given by VSCPWORKS_UIDESIGNER_WEB (for working on them)
@@ -115,10 +117,19 @@ private:
 
   static QByteArray mimeType(const QString& path);
 
+  // The Android and iOS app (Export): its folder, and a build of the
+  // Android app when Gradle and the Android SDK are found
+  void handleSnippets(const QStringList& parts, const QHttpServerRequest& req, QHttpServerResponder& resp);
+  void writeApp(const QString& name, const QHttpServerRequest& req, QHttpServerResponder& resp);
+  void startAppBuild(const QHttpServerRequest& req, QHttpServerResponder& resp);
+  QJsonObject appBuildState(void) const;
+  static bool androidTools(const QString& appDir, QString* gradle, QString* sdk);
+
   QString m_shareFolder;
   QString m_projectsFolder;
   QString m_widgetsFolder;
   QString m_sitesFolder;
+  QString m_snippetsFolder;
   QString m_webRoot;
 
   QHttpServer* m_http    = nullptr;
@@ -129,6 +140,13 @@ private:
   quint16 m_lanPort      = 0;
 
   QByteArray m_eventsCache;
+
+  QStringList m_appDirs;          // Folders the designer made apps in
+  QProcess* m_appBuild = nullptr; // The Android build that runs, if any
+  QByteArray m_appBuildLog;
+  QString m_appBuildDir;
+  QString m_appBuildError;
+  bool m_appBuildOk = false;
 };
 
 #endif // CUIDESIGNERSERVER_H

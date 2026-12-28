@@ -1,0 +1,92 @@
+# The Android and iOS app of the UI designer (Export, Android and iOS app):
+# makes the app of a sample project and builds it for both, so a change of
+# uidesigner/web/mobile that breaks a build shows here.
+
+name: UI designer apps
+
+on:
+  push:
+    paths:
+      - "uidesigner/**"
+      - "docs/uidesigner/samples/**"
+      - ".github/workflows/uidesigner-apps.yml"
+  pull_request:
+    paths:
+      - "uidesigner/**"
+      - "docs/uidesigner/samples/**"
+      - ".github/workflows/uidesigner-apps.yml"
+  workflow_dispatch:
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Make the app of two samples
+        run: |
+          node uidesigner/tools/vscpui-app.js docs/uidesigner/samples/science.json out/science
+          node uidesigner/tools/vscpui-app.js docs/uidesigner/samples/heating.json out/heating --name "Heating & 'more'" --id org.vscp.test.heating --server 192.168.1.10 --version 2.1.3 --build 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: uidesigner-app-projects
+          path: out
+          include-hidden-files: true
+
+  android:
+    needs: make
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        sample: [science, heating]
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: uidesigner-app-projects
+          path: out
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.11.1"
+      - name: Build the APK
+        working-directory: out/${{ matrix.sample }}/android
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: uidesigner-${{ matrix.sample }}-apk
+          path: out/${{ matrix.sample }}/android/app/build/outputs/apk/debug/*.apk
+
+  ios:
+    needs: make
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        sample: [science, heating]
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: uidesigner-app-projects
+          path: out
+      - name: Build the app (not signed)
+        working-directory: out/${{ matrix.sample }}
+        run: >
+          xcodebuild -project ios/VscpApp.xcodeproj -scheme VscpApp
+          -configuration Release -sdk iphoneos -destination "generic/platform=iOS"
+          -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
+      - name: Build for the simulator
+        working-directory: out/${{ matrix.sample }}
+        run: >
+          xcodebuild -project ios/VscpApp.xcodeproj -scheme VscpApp
+          -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator"
+          -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
+      - name: The interface is in the app
+        working-directory: out/${{ matrix.sample }}
+        run: |
+          ls ios/build/Build/Products/Debug-iphonesimulator/VscpApp.app/www/index.html
+          ls ios/build/Build/Products/Debug-iphonesimulator/VscpApp.app/www/app.js
+          ls ios/build/Build/Products/Debug-iphonesimulator/VscpApp.app/Settings.bundle/Root.plist

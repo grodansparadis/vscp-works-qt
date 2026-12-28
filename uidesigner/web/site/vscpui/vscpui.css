@@ -2717,3 +2717,11 @@ div.vui-switch {
   min-height: 1.2em;
   font-size: 13px;
 }
+
+/* The app's settings, at the end of the menu in the Android and iOS app */
+.vui-drawer a.vui-drawer-settings {
+  margin-top: 12px;
+  border-top: 1px solid var(--vui-track);
+  border-radius: 0;
+  opacity: 0.85;
+}

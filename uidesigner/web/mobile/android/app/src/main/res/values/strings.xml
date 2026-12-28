@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">{{APP_NAME_ANDROID}}</string>
+    <string name="default_server" translatable="false">{{DEFAULT_SERVER}}</string>
+    <string name="settings">Settings</string>
+    <string name="server_label">The VSCP server: its name or address on the network</string>
+    <string name="server_hint">192.168.1.10 or vscp.local</string>
+    <string name="server_error">A name or an address, without ws:// and without a port</string>
+    <string name="keep_screen_on">Keep the screen on</string>
+</resources>
