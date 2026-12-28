@@ -34,6 +34,7 @@
 #endif
 
 #include "cfrmmeasurementview.h"
+#include "sessiontheme.h"
 
 #include <vscphelper.h>
 #include <vscpworks.h>
@@ -93,6 +94,12 @@ public:
     update();
   }
 
+  void setDark(bool dark)
+  {
+    m_dark = dark;
+    update();
+  }
+
 protected:
   void paintEvent(QPaintEvent*) override
   {
@@ -112,17 +119,17 @@ protected:
     const double angle = startAngle + spanAngle * ratio;
 
     QRadialGradient background(center, radius + 16.0);
-    background.setColorAt(0.0, QColor(250, 250, 250));
-    background.setColorAt(1.0, QColor(228, 232, 240));
+    background.setColorAt(0.0, m_dark ? QColor(38, 38, 38) : QColor(250, 250, 250));
+    background.setColorAt(1.0, m_dark ? QColor(20, 20, 20) : QColor(228, 232, 240));
     painter.setBrush(background);
-    painter.setPen(QPen(QColor(190, 198, 210), 2));
+    painter.setPen(QPen(m_dark ? QColor(63, 63, 63) : QColor(190, 198, 210), 2));
     painter.drawEllipse(gaugeRect);
 
-    painter.setPen(QPen(QColor(70, 70, 70), 10, Qt::SolidLine, Qt::RoundCap));
+    painter.setPen(QPen(m_dark ? QColor(82, 82, 82) : QColor(70, 70, 70), 10, Qt::SolidLine, Qt::RoundCap));
     painter.drawArc(gaugeRect.adjusted(10, 10, -10, -10), static_cast<int>(startAngle * 16.0), static_cast<int>(spanAngle * 16.0));
 
     QColor valueColor(220, 50, 50);
-    QColor needleColor(QColor(40, 40, 40));
+    QColor needleColor(m_dark ? QColor(229, 229, 229) : QColor(40, 40, 40));
     QColor accentColor(QColor(255, 160, 0));
     if (m_style == 1) {
       valueColor = QColor(30, 120, 220);
@@ -141,7 +148,7 @@ protected:
       painter.drawArc(gaugeRect.adjusted(4, 4, -4, -4), static_cast<int>(startAngle * 16.0), static_cast<int>((spanAngle * ratio) * 16.0));
     }
 
-    painter.setPen(QPen(QColor(80, 80, 80), 1.5));
+    painter.setPen(QPen(m_dark ? QColor(163, 163, 163) : QColor(80, 80, 80), 1.5));
     for (int tick = 0; tick <= 10; ++tick) {
       const double tickAngle = startAngle + (spanAngle * tick / 10.0);
       const qreal rad = tickAngle * M_PI / 180.0;
@@ -159,7 +166,7 @@ protected:
                             center.y() + needleLength * std::sin(needleAngle));
     painter.drawLine(QLineF(center, needleEnd));
 
-    painter.setBrush(QColor(20, 20, 20));
+    painter.setBrush(m_dark ? QColor(229, 229, 229) : QColor(20, 20, 20));
     if (m_style == 1) {
       painter.setBrush(QColor(30, 120, 220));
     }
@@ -168,7 +175,7 @@ protected:
     }
     painter.drawEllipse(QRectF(center.x() - 10.0, center.y() - 10.0, 20.0, 20.0));
 
-    painter.setPen(QColor(40, 40, 40));
+    painter.setPen(m_dark ? QColor(229, 229, 229) : QColor(40, 40, 40));
     painter.setFont(QFont("Sans Serif", 18, QFont::Bold));
     QRectF valueRect = gaugeRect.adjusted(20, 20, -20, -20);
     valueRect.setTop(valueRect.top() + 26.0);
@@ -184,6 +191,7 @@ private:
   int m_maxValue{ 100 };
   int m_value{ 0 };
   int m_style{ 0 };
+  bool m_dark{ false };
 };
 
 bool
@@ -372,7 +380,7 @@ CFrmMeasurementView::setupUi()
 
   // Diagram page
   QWidget* pageDiagram    = new QWidget(this);
-  pageDiagram->setStyleSheet("background-color: #fff9c4;");
+  m_pageDiagram           = pageDiagram;
   pageDiagram->setAutoFillBackground(true);
   QVBoxLayout* diagLayout = new QVBoxLayout(pageDiagram);
   m_chart                 = new QChart();
@@ -380,8 +388,6 @@ CFrmMeasurementView::setupUi()
   m_chart->setTitle(tr("Measurement history"));
   m_lineSeries = new QLineSeries();
   m_chart->addSeries(m_lineSeries);
-  m_chart->setBackgroundBrush(QBrush(QColor("#fff9c4")));
-  m_chart->setPlotAreaBackgroundBrush(QBrush(QColor("#fff9c4")));
   m_axisX = new QValueAxis();
   m_axisX->setTitleText(tr("Time"));
   m_axisX->setRange(0, 100);
@@ -559,6 +565,63 @@ CFrmMeasurementView::setupUi()
   });
 
   setDisplayMode(m_modeCombo->currentIndex());
+  m_lightText     = m_axisX->labelsColor();
+  m_lightGrid     = m_axisX->gridLineColor();
+  m_lightAxisLine = m_axisX->linePenColor();
+  m_lightLinePen  = m_lineSeries->pen();
+  setDarkTheme(m_darkTheme);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// setDarkTheme
+//
+// The same palette and style sheet as the session window, and colours for
+// the diagram and the gauge to go with them
+//
+
+void
+CFrmMeasurementView::setDarkTheme(bool dark)
+{
+  m_darkTheme = dark;
+
+  const QPalette themePalette = vscpworks_themePalette(dark);
+  setStyleSheet(vscpworks_themeStyleSheet(dark));
+  setPalette(themePalette);
+  for (QWidget* widget : findChildren<QWidget*>()) {
+    widget->setPalette(themePalette);
+  }
+
+  const QColor background = dark ? QColor("#141414") : QColor("#fff9c4");
+  const QColor text       = dark ? QColor("#e5e5e5") : m_lightText;
+  const QColor grid       = dark ? QColor("#3f3f3f") : m_lightGrid;
+  if (nullptr != m_pageDiagram) {
+    m_pageDiagram->setStyleSheet(QString("background-color: %1;").arg(background.name()));
+  }
+  if (nullptr != m_chart) {
+    m_chart->setBackgroundBrush(QBrush(background));
+    m_chart->setPlotAreaBackgroundBrush(QBrush(background));
+    m_chart->setPlotAreaBackgroundVisible(true);
+    m_chart->setTitleBrush(QBrush(text));
+  }
+  for (QValueAxis* axis : { m_axisX, m_axisY }) {
+    if (nullptr == axis) {
+      continue;
+    }
+    axis->setLabelsColor(text);
+    axis->setTitleBrush(QBrush(text));
+    axis->setGridLineColor(grid);
+    axis->setLinePenColor(dark ? QColor("#737373") : m_lightAxisLine);
+  }
+  if (nullptr != m_lineSeries) {
+    QPen pen = m_lightLinePen;
+    if (dark) {
+      pen.setColor(QColor("#fbbf24"));
+    }
+    m_lineSeries->setPen(pen);
+  }
+  if (nullptr != m_speedMeter) {
+    m_speedMeter->setDark(dark);
+  }
 }
 
 void

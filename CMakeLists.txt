@@ -367,6 +367,7 @@ qt_add_executable(${PROJECT_NAME}
   src/cfrmsession.h
   src/cfrmsession.cpp
   src/cfrmmeasurementview.h
+  src/sessiontheme.h
   src/cfrmmeasurementview.cpp
   src/cfrmmqttexplorer.h
   src/cfrmmqttexplorer.cpp

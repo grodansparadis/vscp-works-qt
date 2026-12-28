@@ -31,7 +31,9 @@
 
 #include <vscp.h>
 
+#include <QColor>
 #include <QDateTime>
+#include <QPen>
 #include <QWidget>
 
 class QCheckBox;
@@ -83,6 +85,10 @@ public:
   void appendMeasurement(const vscp_event_t* pev);
   const CMeasurementSourceSpec& getSource() const { return m_source; }
 
+  /// The theme of the session window that opened this window
+  void setDarkTheme(bool dark);
+  bool isDarkTheme() const { return m_darkTheme; }
+
 private:
   void setupUi();
   void setDisplayMode(int index);
@@ -104,6 +110,13 @@ private:
   std::vector<measurementSample> m_samples;
   displayMode m_mode{ displayMode::diagram };
   bool m_paused{ false };
+  bool m_darkTheme{ false };
+  QWidget* m_pageDiagram{ nullptr };
+  // The chart's own colours, for the light theme
+  QColor m_lightText;
+  QColor m_lightGrid;
+  QColor m_lightAxisLine;
+  QPen m_lightLinePen;
   bool m_alarmEnabled{ false };
   bool m_alarmActive{ false };
   int m_diagramAxisMode{ 0 };

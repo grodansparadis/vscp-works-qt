@@ -63,6 +63,7 @@
 #include "cdlgmainsettings.h"
 #include "cdlgtxedit.h"
 #include "cfrmmeasurementview.h"
+#include "sessiontheme.h"
 #include "vscpworks.h"
 
 #include <QClipboard>
@@ -708,47 +709,8 @@ CFrmSession::createToolbar()
 void
 CFrmSession::applyTheme()
 {
-  QPalette themePalette = QApplication::palette();
-  if (m_darkTheme) {
-    themePalette.setColor(QPalette::Window, QColor("#0b0b0b"));
-    themePalette.setColor(QPalette::WindowText, QColor("#e5e5e5"));
-    themePalette.setColor(QPalette::Base, QColor("#141414"));
-    themePalette.setColor(QPalette::AlternateBase, QColor("#1d1d1d"));
-    themePalette.setColor(QPalette::Text, QColor("#e5e5e5"));
-    themePalette.setColor(QPalette::Button, QColor("#262626"));
-    themePalette.setColor(QPalette::ButtonText, QColor("#e5e5e5"));
-    themePalette.setColor(QPalette::Mid, QColor("#3f3f3f"));
-    themePalette.setColor(QPalette::Midlight, QColor("#262626"));
-    themePalette.setColor(QPalette::Highlight, QColor("#3b2f0a"));
-    themePalette.setColor(QPalette::HighlightedText, QColor("#fef08a"));
-    themePalette.setColor(QPalette::ToolTipBase, QColor("#141414"));
-    themePalette.setColor(QPalette::ToolTipText, QColor("#e5e5e5"));
-  }
-
-  QString style;
-  if (m_darkTheme) {
-    style = QStringLiteral(R"(
-      QDialog, QWidget { background-color: #0b0b0b; color: #e5e5e5; }
-      QMenuBar { background-color: #0b0b0b; color: #e5e5e5; }
-      QMenuBar::item:selected, QMenu::item:selected { background-color: #3f3f3f; }
-      QMenu { background-color: #141414; color: #e5e5e5; border: 1px solid #3f3f3f; }
-      QToolBar { background-color: #0b0b0b; color: #e5e5e5; }
-      QGroupBox { background-color: #141414; color: #e5e5e5; border: 1px solid #3f3f3f; }
-      QLineEdit, QComboBox, QSpinBox, QTextBrowser {
-        background-color: #141414; color: #e5e5e5; border: 1px solid #3f3f3f;
-      }
-      QComboBox QAbstractItemView { background-color: #141414; color: #e5e5e5; }
-      QPushButton, QToolButton { background-color: #262626; color: #e5e5e5; border: 1px solid #3f3f3f; }
-      QPushButton:hover, QToolButton:hover { background-color: #3f3f3f; }
-      QTableWidget {
-        background-color: #141414; alternate-background-color: #1d1d1d; color: #e5e5e5;
-        gridline-color: #3f3f3f; selection-background-color: #3b2f0a; selection-color: #fef08a;
-      }
-      QHeaderView::section { background-color: #0b0b0b; color: #a3a3a3; border: 1px solid #3f3f3f; }
-      QCheckBox { color: #e5e5e5; }
-      QLCDNumber { color: #fbbf24; }
-    )");
-  }
+  const QPalette themePalette = vscpworks_themePalette(m_darkTheme);
+  const QString style         = vscpworks_themeStyleSheet(m_darkTheme);
   setStyleSheet(style);
   setPalette(themePalette);
   for (QWidget* widget : findChildren<QWidget*>()) {
@@ -756,6 +718,10 @@ CFrmSession::applyTheme()
   }
 
   refreshThemeItemColors();
+  // The realtime measurement windows follow the session's theme
+  for (auto* pview : m_realtimeMeasurementViews) {
+    pview->setDarkTheme(m_darkTheme);
+  }
   if (nullptr != m_themeAct) {
     m_themeAct->setText(m_darkTheme ? tr("Light theme") : tr("Dark theme"));
   }
@@ -2970,18 +2936,64 @@ CFrmSession::openRealtimeMeasurementWindow(void)
     unitDisplay = tr("unit %1").arg(vscp_getMeasurementUnit(pev));
   }
 
+  // The names given to the GUID and to its sensor (find, not [], which would
+  // add empty names to the maps)
+  QString guidName;
+  QString sensorName;
+  pworks->m_mutexGuidMap.lock();
+  auto itGuid = pworks->m_mapGuidToSymbolicName.find(strGuid.c_str());
+  if (itGuid != pworks->m_mapGuidToSymbolicName.end()) {
+    guidName = itGuid->second;
+  }
+  pworks->m_mutexGuidMap.unlock();
+  const int guidIdx = pworks->getIdxForGuidRecord(strGuid.c_str());
+  if (guidIdx > 0) {
+    pworks->m_mutexSensorIndexMap.lock();
+    auto itSensor = pworks->m_mapSensorIndexToSymbolicName.find((guidIdx << 8) +
+                                                                vscp_getMeasurementSensorIndex(pev));
+    if (itSensor != pworks->m_mapSensorIndexToSymbolicName.end()) {
+      sensorName = itSensor->second;
+    }
+    pworks->m_mutexSensorIndexMap.unlock();
+  }
+
+  QString sensorText = QString::number(vscp_getMeasurementSensorIndex(pev));
+  if (!sensorName.isEmpty()) {
+    sensorText = QString("%1 (%2)").arg(sensorName, sensorText);
+  }
+  QString guidText = strGuid.c_str();
+  if (!guidName.isEmpty()) {
+    guidText = QString("%1 (%2)").arg(guidName, guidText);
+  }
+
   QString sourceDescription =
     tr("Class=%1, Type=%2, Sensor=%3, Unit=%4, GUID=%5")
       .arg(pev->vscp_class)
       .arg(pev->vscp_type)
-      .arg(vscp_getMeasurementSensorIndex(pev))
+      .arg(sensorText)
       .arg(unitDisplay)
-      .arg(strGuid.c_str());
+      .arg(guidText);
+
+  // The title names what is measured, when it has a name
+  QString title;
+  if (!guidName.isEmpty() && !sensorName.isEmpty()) {
+    title = QString("%1 - %2").arg(guidName, sensorName);
+  }
+  else if (!sensorName.isEmpty()) {
+    title = sensorName;
+  }
+  else if (!guidName.isEmpty()) {
+    title = tr("%1 - sensor %2").arg(guidName).arg(vscp_getMeasurementSensorIndex(pev));
+  }
 
   // Same level as the session window: a window of the session's parent, not
   // of the session (a window of the session always stays above it)
   CFrmMeasurementView* pview =
     new CFrmMeasurementView(source, sourceDescription, parentWidget());
+  if (!title.isEmpty()) {
+    pview->setWindowTitle(tr("Realtime Measurement - %1").arg(title));
+  }
+  pview->setDarkTheme(m_darkTheme);
   m_realtimeMeasurementViews.push_back(pview);
 
   connect(pview, &QObject::destroyed, this, [this, pview]() {
