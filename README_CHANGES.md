@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.42 - 2026-12-29
+
 - UI designer: a `variable` connection to the VSCP variable driver (vscpl2drv-variable): project variables linked to it show the driver's variables and write what widgets and scripts set (with the driver's users, rights and token), all driver variables can be mirrored with a prefix, and scripts can get, set, create and delete driver variables and ask for timer reports
 - Docs: link to the documentation at the top of the README
 - vscp library b77097bc: VSCP event dates read from JSON and XML were one month late, and the legacy JSON key `vscpObId` is read
