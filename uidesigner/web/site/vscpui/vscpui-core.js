@@ -1420,7 +1420,7 @@
     send(ev) {
       if (this.design) return false;
       if (this.opts.onSend) this.opts.onSend(ev);
-      const list = Object.values(this.conns);
+      const list = Object.values(this.conns).filter((x) => x.carriesEvents !== false);
       let c = ev.conn ? this.conns[ev.conn] : null;
       if (!c) c = list.find((x) => x.cfg.default) || list[0];
       if (!c) {
@@ -1590,6 +1590,8 @@
           t[k] = v;
           if (typeof k !== 'string' || old === v) return true;
           this.saveVar(k);
+          // Written to the variable driver it shows (not a value that came from there)
+          if (this.remoteSetting !== k) this.varToRemote(k, v);
           for (const fn of this.varSubs[k] || []) fn(v, { variable: k });
           if (this.started) this.runScript(null, 'varChange', { name: k, value: v, old });
           return true;
@@ -1599,6 +1601,22 @@
           return true;
         },
       });
+    }
+
+    // A value from a variable driver connection: shown as any other, but not written back
+    setFromRemote(name, value) {
+      const was = this.remoteSetting;
+      this.remoteSetting = name;
+      try {
+        this.vars[name] = value;
+      } finally {
+        this.remoteSetting = was;
+      }
+    }
+
+    varToRemote(name, value) {
+      if (this.design) return;
+      for (const c of Object.values(this.conns)) if (typeof c.localChange === 'function') c.localChange(name, value);
     }
 
     varDef(name) {
@@ -1917,18 +1935,19 @@
         },
         connection: (name) => {
           const c = app.conns[name];
-          return c
-            ? {
-                get state() {
-                  return c.state;
-                },
-                connect: () => c.connect(),
-                disconnect: () => c.disconnect(),
-                send: (ev) => c.send(ev),
-                // MQTT only: publish a plain message
-                publish: (topic, text, qos, retain) => (c.publish && c.state === 'connected' ? (c.publish(topic, String(text), qos, retain), true) : false),
-              }
-            : null;
+          if (!c) return null;
+          const api = {
+            get state() {
+              return c.state;
+            },
+            connect: () => c.connect(),
+            disconnect: () => c.disconnect(),
+            send: (ev) => c.send(ev),
+            // MQTT only: publish a plain message
+            publish: (topic, text, qos, retain) => (c.publish && c.state === 'connected' ? (c.publish(topic, String(text), qos, retain), true) : false),
+          };
+          // The variable driver: get, set, create, remove, timer, variables, ...
+          return typeof c.scriptApi === 'function' ? Object.assign(api, c.scriptApi()) : api;
         },
         get state() {
           return app.connState();

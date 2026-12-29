@@ -242,6 +242,41 @@ w.setpoint.value = ui.vars.setpoint;
 
 When the cookies extension is on, variables kept in the browser or in a cookie are saved only after the user has given consent for **Preferences**. Until then they work as usual but are not kept.
 
+### Variables of the variable driver
+
+A variable linked to a **variable** connection (see [UI designer](uidesigner.md#variables-of-the-variable-driver)) works as any other: `ui.vars.setpoint = 22` writes 22 to the driver, and `varChange` runs when the driver's value changes. The connection also has functions of its own. Those that ask the driver return a promise, so use them with `await`:
+
+| Function | What it does |
+| -------- | ------------ |
+| `await get(name)` | The value of a driver variable, asked for now |
+| `await set(name, value)` | Writes a driver variable; gives the value the driver keeps |
+| `variables()` | The driver variables as last received: `name`, `type`, `value`, `access`, `unit`, `change-time`, ... |
+| `variable(name)` | One of them, or `null` |
+| `access()` | `'read'`, `'write'` or `'create'`: what the user may do (`null` when the driver has no users) |
+| `await create(name, options)` | Creates a driver variable; options: `type` (`'double'`, `'string'`, `'date'`, ...), `size`, `persistent`, `value`, `unit`, `description`. Needs the `variable-create` right |
+| `await remove(name)` | Deletes a variable that was created (not one of the driver's configuration) |
+| `await timer(names, seconds)` | Has the driver send the variables at an interval (`0` stops); `'*'` for all |
+| `await mdf()` | The MDF of the driver |
+
+A function that the driver refuses throws, with the driver's reason as the message.
+
+```js
+// Button "boost", event click
+const vars = ui.connection('variables');
+try {
+  await vars.set('setpoint', (await vars.get('setpoint')) + 2);
+} catch (e) {
+  ui.toast(e.message);
+}
+
+// (App), event connect: a variable that is kept in the driver
+if (args.connection === 'variables' && !ui.connection('variables').variable('visits')) {
+  await ui.connection('variables').create('visits', { type: 'uint32_t', persistent: true });
+}
+```
+
+`start` runs before the connection has opened, so wait for `connect` (with `args.connection`) before asking the driver.
+
 ## Extensions
 
 An extension adds functions that scripts reach as `ui.ext.<name>`, and On click as `<name>.<function>`. Switch extensions on, and set them, in `Settings/Extensions`. VSCP Works has two: `cookies` and `security`.

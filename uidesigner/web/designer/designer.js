@@ -1097,7 +1097,7 @@
     const box = $('#panel-conns');
     box.innerHTML = '';
     U.el('p', 'd-hint', box).textContent =
-      'The interface gets and sends VSCP events on these connections: the VSCP websocket interfaces ws1 and ws2, or an MQTT broker with websockets.';
+      'The interface gets and sends VSCP events on these connections: the VSCP websocket interfaces ws1 and ws2, or an MQTT broker with websockets. A variable connection gets and sets the variables of the VSCP variable driver (vscpl2drv-variable) as variables of the interface.';
     const list = U.el('div', 'd-list', box);
     S.project.connections.forEach((c, i) => {
       const it = U.el('div', 'd-list-item' + (S.connSel === i ? ' d-sel' : ''), list);
@@ -1110,17 +1110,18 @@
       };
     });
     const row = U.el('div', 'd-row', box);
-    for (const t of ['ws2', 'ws1', 'mqtt']) {
+    for (const t of ['ws2', 'ws1', 'mqtt', 'variable']) {
       const b = U.el('button', 'd-btn', row);
-      b.textContent = 'Add ' + t;
+      b.textContent = 'Add ' + (t === 'variable' ? 'variable driver' : t);
       b.onclick = () => {
         willChange();
-        let name = t === 'mqtt' ? 'broker' : 'vscp';
+        let name = t === 'mqtt' ? 'broker' : t === 'variable' ? 'variables' : 'vscp';
         let n = 1;
         while (S.project.connections.some((c) => c.name === (n > 1 ? name + n : name))) n++;
         if (n > 1) name += n;
         const c = { name, type: t, url: '', user: '', password: '', autoConnect: true, default: !S.project.connections.length };
         if (t === 'mqtt') Object.assign(c, { url: 'ws://localhost:9001', subscribe: 'vscp/#', publish: 'vscp/{{guid}}/{{class}}/{{type}}' });
+        else if (t === 'variable') Object.assign(c, { url: 'ws://localhost:8885/variables', token: '', mirror: false, prefix: '', default: false });
         else Object.assign(c, { url: 'ws://localhost:8884/' + t, user: 'admin', key: VscpUI.DEFAULT_KEY, askCredentials: true });
         S.project.connections.push(c);
         S.connSel = S.project.connections.length - 1;
@@ -1149,24 +1150,36 @@
         if (!v || S.project.connections.some((o) => o !== c && o.name === v)) return;
         const old = c.name;
         set('name', v, true);
-        // Data sources and events that name the connection follow it
+        // Data sources and events that name the connection follow it, and the variables linked to it
         for (const { w } of allWidgets()) {
           for (const k of Object.keys(w.props)) {
             const pv = w.props[k];
             if (pv && typeof pv === 'object' && pv.conn === old) pv.conn = v;
           }
         }
+        for (const d of S.project.variables || []) if (d && d.conn === old) d.conn = v;
       })
     );
-    field(box, 'Type', selectBox([{ value: 'ws2', label: 'ws2 (JSON websocket)' }, { value: 'ws1', label: 'ws1 (text websocket)' }, { value: 'mqtt', label: 'MQTT over websocket' }], c.type, (v) => {
+    field(box, 'Type', selectBox([{ value: 'ws2', label: 'ws2 (JSON websocket)' }, { value: 'ws1', label: 'ws1 (text websocket)' }, { value: 'mqtt', label: 'MQTT over websocket' }, { value: 'variable', label: 'variable (vscpl2drv-variable)' }], c.type, (v) => {
       set('type', v);
       renderConns();
     }));
-    field(box, 'URL', input('text', c.url, (v) => set('url', v, true), { placeholder: c.type === 'mqtt' ? 'ws://host:9001' : 'ws://host:8884/' + c.type }), 'Use wss:// when the page is served over https');
+    const isVar = c.type === 'variable';
+    field(box, 'URL', input('text', c.url, (v) => set('url', v, true), { placeholder: c.type === 'mqtt' ? 'ws://host:9001' : isVar ? 'ws://host:8885/variables' : 'ws://host:8884/' + c.type }), 'Use wss:// when the page is served over https');
+    if (isVar) field(box, 'Token', input('password', c.token, (v) => set('token', v, true), { autocomplete: 'new-password' }), 'The websocket token of the driver, if it has one. Sent in the URL and stored in the exported web site.');
     field(box, 'User name', input('text', c.user, (v) => set('user', v, true)));
     field(box, 'Ask for the login', input('checkbox', c.askCredentials, (v) => set('askCredentials', v)), 'The password is then not stored in the web site: the user gives it once per browser session.');
     field(box, 'Password', input('password', c.password, (v) => set('password', v, true), { autocomplete: 'new-password' }), 'Stored in the exported web site, readable by anyone who can open it.');
-    if (c.type !== 'mqtt') field(box, 'VSCP key (32 hex)', input('text', c.key, (v) => set('key', v, true), { placeholder: VscpUI.DEFAULT_KEY }), 'The key-file of the websocket server');
+    if (c.type !== 'mqtt' && !isVar) field(box, 'VSCP key (32 hex)', input('text', c.key, (v) => set('key', v, true), { placeholder: VscpUI.DEFAULT_KEY }), 'The key-file of the websocket server');
+    if (isVar) {
+      U.el('p', 'd-hint', box).innerHTML =
+        'Link variables of the interface to variables of the driver under <b>Project &gt; Variables</b>: widgets that show such a variable show the driver\'s value as it changes, and a value they set is written to the driver. Without a users file in the driver, leave the user name empty.';
+      field(box, 'All driver variables', input('checkbox', !!c.mirror, (v) => {
+        set('mirror', v);
+        renderConns();
+      }), 'Every variable of the driver is also a variable of the interface, as prefix + name (characters other than letters, digits and _ become _)');
+      if (c.mirror) field(box, 'Name prefix', input('text', c.prefix, (v) => set('prefix', v.replace(/[^\w$]/g, '_'), true), { placeholder: 'drv_' }));
+    }
     if (c.type === 'mqtt') {
       field(box, 'Subscribe to', input('textarea', Array.isArray(c.subscribe) ? c.subscribe.join('\n') : c.subscribe, (v) => set('subscribe', v, true), { rows: 2 }), 'One topic per line; + and # work', true);
       field(box, 'Publish on', input('text', c.publish, (v) => set('publish', v, true)), '{{guid}}, {{class}}, {{type}}, {{nickname}} and {{index}} are filled in');
@@ -1174,15 +1187,17 @@
       field(box, 'QoS', selectBox(['0', '1'], String(c.qos || 0), (v) => set('qos', Number(v))));
       field(box, 'Retain published', input('checkbox', c.retain, (v) => set('retain', v)));
     }
-    field(box, 'GUID of sent events', input('text', c.guid, (v) => set('guid', v, true), { placeholder: 'empty: the server fills in its own' }));
+    if (!isVar) field(box, 'GUID of sent events', input('text', c.guid, (v) => set('guid', v, true), { placeholder: 'empty: the server fills in its own' }));
     field(box, 'Connect at start', input('checkbox', c.autoConnect !== false, (v) => set('autoConnect', v)));
-    field(box, 'Default for sending', input('checkbox', !!c.default, (v) => {
-      willChange();
-      for (const o of S.project.connections) o.default = false;
-      c.default = v;
-      changed('none');
-      renderConns();
-    }));
+    if (!isVar) {
+      field(box, 'Default for sending', input('checkbox', !!c.default, (v) => {
+        willChange();
+        for (const o of S.project.connections) o.default = false;
+        c.default = v;
+        changed('none');
+        renderConns();
+      }));
+    }
     const row = U.el('div', 'd-row', box);
     row.style.marginTop = '10px';
     const del = U.el('button', 'd-btn d-btn-danger', row);
@@ -1714,6 +1729,9 @@
             ['measurement(event)', '{value, unit, index, zone, subzone}'],
             ["connection('vscp').state", 'connection state'],
             ["connection('broker').publish('topic', 'text')", 'MQTT message'],
+            ["connection('variables').set('setpoint', 22)", 'write a variable of the variable driver'],
+            ["await connection('variables').get('setpoint')", 'read a variable of the variable driver'],
+            ["connection('variables').variables()", 'the variables of the variable driver'],
             ['device', "'phone', 'tablet' or 'desktop'"],
           ];
         } else {
@@ -2007,10 +2025,12 @@ VscpUI.widget('bigvalue', {
     p.variables = p.variables || [];
     U.el('p', 'd-hint', body).innerHTML =
       'Variables are values for the whole interface: <code>ui.vars.level</code> in scripts, <code>vars.level</code> in the data of events, <code>${vars.level}</code> in texts, and the data source of widgets. ' +
-      'They can be kept between visits, in the browser storage or in a cookie (with the cookie extension, only after consent).';
+      'They can be kept between visits, in the browser storage or in a cookie (with the cookie extension, only after consent). ' +
+      'A variable linked to a <i>variable</i> connection shows a variable of the VSCP variable driver: its value comes from the driver, and a value set by a widget or a script is written to it.';
     const tbl = U.el('table', 'd-table', body);
     const head = U.el('tr', '', U.el('thead', '', tbl));
-    for (const h of ['Name', 'Value at start', 'Kept', 'Days (cookie)', '']) U.el('th', '', head).textContent = h;
+    for (const h of ['Name', 'Value at start', 'Kept', 'Days (cookie)', 'Driver connection', 'Driver variable', '']) U.el('th', '', head).textContent = h;
+    const varConns = [{ value: '', label: 'none' }].concat((p.connections || []).filter((c) => c.type === 'variable').map((c) => ({ value: c.name, label: c.name })));
     const tb = U.el('tbody', '', tbl);
     const KEEP = [
       { value: 'none', label: 'not kept' },
@@ -2052,6 +2072,21 @@ VscpUI.widget('bigvalue', {
         days.style.width = '80px';
         days.disabled = v.persist !== 'cookie';
         cell(days);
+        cell(selectBox(varConns, v.conn || '', (x) => {
+          willChange();
+          if (x) v.conn = x;
+          else delete v.conn;
+          changed('none');
+          draw();
+        }));
+        const remote = input('text', v.remote || '', (x) => {
+          willChange('varr' + i);
+          v.remote = x.trim();
+          changed('none');
+        }, { placeholder: v.name });
+        remote.className = 'd-input';
+        remote.disabled = !v.conn;
+        cell(remote);
         const del = U.el('button', 'd-btn d-btn-small', U.el('td', '', tr));
         del.type = 'button';
         del.textContent = 'Remove';

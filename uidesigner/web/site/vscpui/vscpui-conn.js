@@ -3,7 +3,8 @@
 
   ws1 and ws2: the VSCP websocket protocols (vscpl2drv-websocksrv and the
   VSCP daemons). MQTT: MQTT 3.1.1 over a websocket, with VSCP events as
-  JSON payloads.
+  JSON payloads. variable: the variables of the VSCP variable driver
+  (vscpl2drv-variable) as ui.vars.
 
   This file is part of VSCP Works (https://www.vscp.org)
   The MIT License (MIT)
@@ -204,6 +205,11 @@
 
     get name() {
       return this.cfg.name;
+    }
+
+    // Connections that send and get VSCP events (the variable driver does not)
+    get carriesEvents() {
+      return true;
     }
 
     setState(s, info) {
@@ -663,6 +669,264 @@
     }
   }
 
+
+  // ---------------------------------------------------------------------------
+  // variable: the variables of vscpl2drv-variable, the VSCP variable driver.
+  // Its websocket interface speaks JSON: {cmd: 'get', name, id} gets
+  // {id, ok, variable}, and updates come as {event: 'update', variable}.
+  // Project variables linked to the connection (conn, remote) and, with
+  // mirror, every variable of the driver are ui.vars: widgets show them and
+  // a value a widget or script sets is written to the driver.
+  // ---------------------------------------------------------------------------
+
+  const REQUEST_TIMEOUT_MS = 10000;
+
+  class VarConn extends Conn {
+    constructor(cfg, app) {
+      super(cfg, app);
+      this.remote = Object.create(null); // Driver name -> the variable as the driver sends it
+      this.pending = new Map(); // Request id -> { resolve, reject, timer }
+      this.nextId = 1;
+      this.setSeq = Object.create(null); // Driver name -> number of the last set
+      this.access = null; // 'read', 'write' or 'create' after a login; null without users
+    }
+
+    get carriesEvents() {
+      return false;
+    }
+
+    // The name a driver variable has in ui.vars when the driver is mirrored
+    mirrorName(remoteName) {
+      return (this.cfg.prefix || '') + String(remoteName).replace(/[^\w$]/g, '_');
+    }
+
+    // ui.vars name -> driver name, for the project variables linked here
+    links() {
+      const m = new Map();
+      for (const d of this.app.project.variables || []) {
+        if (d && d.name && d.conn === this.cfg.name) m.set(d.name, String(d.remote || d.name).trim());
+      }
+      return m;
+    }
+
+    // The ui.vars names that show a driver variable
+    uiNames(remoteName) {
+      const out = [];
+      for (const [ui, r] of this.links()) if (r === remoteName) out.push(ui);
+      if (this.cfg.mirror) {
+        const n = this.mirrorName(remoteName);
+        if (!out.includes(n)) out.push(n);
+      }
+      return out;
+    }
+
+    // The driver variable a ui.vars name shows, or null
+    remoteName(uiName) {
+      const l = this.links().get(uiName);
+      if (l) return l;
+      if (this.cfg.mirror) for (const r of Object.keys(this.remote)) if (this.mirrorName(r) === uiName) return r;
+      return null;
+    }
+
+    open() {
+      let url = this.url(':8885/variables');
+      // Browsers can not set an Authorization header on a websocket
+      if (this.cfg.token) url += (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(this.cfg.token);
+      const ws = this.socket(url);
+      if (!ws) return;
+      const closed = ws.onclose;
+      ws.onclose = (e) => {
+        this.rejectAll('the connection closed');
+        closed(e);
+      };
+      ws.onopen = () => this.start(ws);
+      ws.onmessage = (m) => {
+        const text = typeof m.data === 'string' ? m.data : new TextDecoder().decode(m.data);
+        if (!text.startsWith('{')) return; // The answer to the text command NOOP (keep alive)
+        let o;
+        try {
+          o = JSON.parse(text);
+        } catch (e) {
+          this.app.log('warn', this.cfg.name + ': not JSON: ' + text.slice(0, 80));
+          return;
+        }
+        this.handle(o);
+      };
+    }
+
+    // Log in, get the variables and their values, and ask for updates
+    async start(ws) {
+      try {
+        this.access = null;
+        if (this.login && this.login.user) {
+          const r = await this.request({ cmd: 'login', user: this.login.user, password: this.login.password }, true);
+          if (!r.ok) {
+            this.fail('login failed (' + (r.error || 'refused') + ')');
+            return;
+          }
+          this.access = r.access || null;
+        }
+        const l = await this.request({ cmd: 'list' }, true);
+        if (!l.ok) {
+          this.fail(l.error || 'the variables could not be listed');
+          return;
+        }
+        this.remote = Object.create(null);
+        for (const v of l.variables || []) if (v && v.name) this.remote[v.name] = v;
+        const linked = [...new Set(this.links().values())];
+        for (const n of linked) if (!this.remote[n]) this.app.log('warn', this.cfg.name + ': the driver has no variable ' + n);
+        const names = linked.filter((n) => this.remote[n]);
+        // All variables when they are mirrored (then also created and deleted ones), else the linked ones
+        if (this.cfg.mirror || names.length) {
+          const r = await this.request(this.cfg.mirror ? { cmd: 'subscribe', mode: 'change' } : { cmd: 'subscribe', names, mode: 'change' }, true);
+          if (!r.ok) this.app.log('warn', this.cfg.name + ': ' + (r.error || 'subscribe failed'));
+        }
+        if (this.ws !== ws) return;
+        for (const v of Object.values(this.remote)) this.show(v);
+        this.setState('connected', 'connected' + (this.access ? ' (' + this.access + ')' : ''));
+        clearInterval(this.pingTimer);
+        // Keep the connection alive through proxies
+        this.pingTimer = setInterval(() => this.ws && this.ws.readyState === 1 && this.ws.send('NOOP'), 30000);
+      } catch (e) {
+        if (this.ws === ws) this.setState('error', e.message);
+      }
+    }
+
+    // A request; the promise gets the driver's response ({ ok, error, ... })
+    request(o, starting) {
+      return new Promise((resolve, reject) => {
+        if (!this.ws || this.ws.readyState !== 1 || (!starting && this.state !== 'connected')) {
+          reject(new Error(this.cfg.name + ' is not connected'));
+          return;
+        }
+        const id = this.nextId++;
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(new Error(this.cfg.name + ': no answer to ' + o.cmd));
+        }, REQUEST_TIMEOUT_MS);
+        this.pending.set(id, { resolve, reject, timer });
+        this.ws.send(JSON.stringify(Object.assign({}, o, { id })));
+      });
+    }
+
+    rejectAll(why) {
+      for (const p of this.pending.values()) {
+        clearTimeout(p.timer);
+        p.reject(new Error(this.cfg.name + ': ' + why));
+      }
+      this.pending.clear();
+    }
+
+    handle(o) {
+      if (o.event) {
+        if ((o.event === 'update' || o.event === 'timer' || o.event === 'created') && o.variable && o.variable.name) {
+          this.remote[o.variable.name] = o.variable;
+          this.show(o.variable);
+        } else if (o.event === 'deleted' && o.name) {
+          delete this.remote[o.name];
+          this.app.log('info', this.cfg.name + ': the variable ' + o.name + ' was deleted');
+        }
+        return;
+      }
+      const p = o.id != null ? this.pending.get(o.id) : null;
+      if (p) {
+        this.pending.delete(o.id);
+        clearTimeout(p.timer);
+        p.resolve(o);
+      }
+    }
+
+    // A value of the driver into ui.vars (not written back to the driver)
+    show(v) {
+      for (const n of this.uiNames(v.name)) this.app.setFromRemote(n, v.value);
+    }
+
+    // Show the driver's value again (a write that was refused)
+    restore(remoteName) {
+      setTimeout(() => {
+        const v = this.remote[remoteName];
+        if (v) this.show(v);
+      }, 0);
+    }
+
+    // A ui.vars value was set by a widget or a script: write it to the driver
+    localChange(uiName, value) {
+      const r = this.remoteName(uiName);
+      if (!r) return;
+      const v = this.remote[r];
+      if (this.state !== 'connected') {
+        this.app.log('warn', this.cfg.name + ' is not connected: ' + r + ' is not written');
+        return;
+      }
+      if ((v && v.access !== 'rw') || this.access === 'read') {
+        this.app.toast(r + (v && v.access !== 'rw' ? ' is read only' : ': no right to write'), 'warn');
+        this.restore(r);
+        return;
+      }
+      const seq = (this.setSeq[r] = (this.setSeq[r] || 0) + 1);
+      this.write1(r, value)
+        .then((res) => {
+          if (!res.ok) {
+            this.app.log('warn', this.cfg.name + ': ' + r + ': ' + res.error);
+            this.app.toast(r + ': ' + res.error, 'warn');
+            this.restore(r);
+            return;
+          }
+          this.remote[r] = res.variable;
+          // The driver may have changed the value (rounded it to its type): show what it has,
+          // unless a newer write is on its way
+          if (seq === this.setSeq[r]) this.show(res.variable);
+        })
+        .catch((e) => this.app.log('warn', e.message));
+    }
+
+    write1(name, value) {
+      return this.request({ cmd: 'set', name, value });
+    }
+
+    write() {
+      this.app.log('warn', this.cfg.name + ' is a variable driver connection: it does not send VSCP events');
+      return false;
+    }
+
+    disconnect() {
+      super.disconnect();
+      this.rejectAll('disconnected');
+    }
+
+    // ui.connection('variables') in scripts
+    scriptApi() {
+      const ok = (r) => {
+        if (!r.ok) throw new Error(r.error || 'refused');
+        return r;
+      };
+      const copy = (v) => (v ? JSON.parse(JSON.stringify(v)) : null);
+      const keep = (r) => {
+        if (r.variable && r.variable.name) this.remote[r.variable.name] = r.variable;
+        return r;
+      };
+      return {
+        // The variables as the driver last sent them (name, type, value, access, ...)
+        variables: () => Object.values(this.remote).map(copy),
+        variable: (name) => copy(this.remote[name]),
+        access: () => this.access,
+        get: (name) => this.request({ cmd: 'get', name }).then(ok).then(keep).then((r) => r.variable.value),
+        set: (name, value) => this.write1(name, value).then(ok).then(keep).then((r) => r.variable.value),
+        // options: type, size, persistent, value, description, unit
+        create: (name, options) => this.request(Object.assign({}, options || {}, { cmd: 'create', name })).then(ok).then(keep).then((r) => copy(r.variable)),
+        remove: (name) => this.request({ cmd: 'delete', name }).then(ok).then(() => true),
+        // Send variables at an interval (seconds, 0 stops); no names: all
+        timer: (names, seconds) => {
+          const o = { cmd: 'timer', interval: Number(seconds) || 0 };
+          if (names != null && names !== '*') o.names = [].concat(names);
+          return this.request(o).then(ok).then((r) => r.timers);
+        },
+        mdf: () => this.request({ cmd: 'mdf' }).then(ok).then((r) => r.mdf),
+        request: (o) => this.request(o),
+      };
+    }
+  }
+
   // Default key of the VSCP websocket servers (change it on your server!)
   VscpUI.DEFAULT_KEY = '2DBB079A38985AF00EBEEFE22F9FFA0E';
 
@@ -686,7 +950,7 @@
     if (VscpUI.inApp() && typeof window.VscpAppNative.openSettings === 'function') window.VscpAppNative.openSettings();
   };
 
-  VscpUI.connectionTypes = { ws1: Ws1, ws2: Ws2, mqtt: Mqtt };
+  VscpUI.connectionTypes = { ws1: Ws1, ws2: Ws2, mqtt: Mqtt, variable: VarConn };
 
   VscpUI.connection = function (cfg, app) {
     const C = VscpUI.connectionTypes[cfg.type] || Ws2;

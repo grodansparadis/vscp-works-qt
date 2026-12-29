@@ -4,7 +4,7 @@ With the UI designer you build web user interfaces for VSCP: dashboards, control
 
 Sample projects to start from, and recipes for data sources, events, scripts and custom widgets, are in [UI designer samples](uidesigner_samples.md).
 
-The result is a plain web site: an `index.html`, the runtime files and an `app.js` that holds the design. Any web server can serve it, also a small one on a node, a Raspberry Pi or a NAS. The pages fit phones, tablets and full screens. In the browser they connect directly to VSCP over **ws1**, **ws2** or **MQTT** (over websockets), so no extra server is needed.
+The result is a plain web site: an `index.html`, the runtime files and an `app.js` that holds the design. Any web server can serve it, also a small one on a node, a Raspberry Pi or a NAS. The pages fit phones, tablets and full screens. In the browser they connect directly to VSCP over **ws1**, **ws2** or **MQTT** (over websockets), and to the variables of the VSCP variable driver, so no extra server is needed.
 
 ## Opening the designer
 
@@ -207,7 +207,7 @@ The `ui` object:
 | `ui.show('page')`, `ui.back()`, `ui.forward()` | Go to a page by name, or back and forward |
 | `ui.menu(open)` | Open or close the page menu |
 | `ui.send({class, type, guid, data, conn})` | Send an event. `data` is an array or a list such as `'0,1,value'` |
-| `ui.connection('name')` | A connection: `state`, `connect()`, `disconnect()`, `send(event)`, and `publish(topic, text, qos, retain)` for MQTT |
+| `ui.connection('name')` | A connection: `state`, `connect()`, `disconnect()`, `send(event)`, `publish(topic, text, qos, retain)` for MQTT, and `get`, `set`, `create`, `remove`, `timer` and `variables` for the variable driver |
 | `ui.state` | The state of all connections: `connected`, `partial`, `connecting`, `disconnected` |
 | `ui.measurement(event)` | Decode a measurement event: `{value, unit, index, zone, subzone}` |
 | `ui.toast(text, kind)` | A short message at the bottom of the screen (`info`, `warn` or `error`) |
@@ -233,12 +233,27 @@ In the `Connections` tab, add the VSCP servers the interface talks to:
 
 * **ws1** and **ws2**: the VSCP websocket interfaces, for example `ws://host:8884/ws1`. Give the user and password, and the encryption key when the server does not use the default key.
 * **MQTT**: an MQTT broker with a websocket listener, for example `ws://host:9001`. Set the topics to subscribe to (`vscp/#`) and the topic to publish on, for example `vscp/{{guid}}/{{class}}/{{type}}/{{nickname}}`. Events are sent and received as VSCP JSON.
+* **variable**: the websocket interface of the VSCP variable driver ([vscpl2drv-variable](https://github.com/grodansparadis/vscpl2drv-variable)), for example `ws://host:8885/variables`. It carries no events: it makes the variables of the driver variables of the interface, see [Variables of the variable driver](#variables-of-the-variable-driver).
 
 A design can use several connections. Events go out on the default connection unless another one is named. Lost connections are opened again automatically.
 
 Leave the password empty, or tick `Ask for the login`, to have the page ask for the user name and password when it opens. The answer is kept only while the browser tab is open.
 
 > **Note.** A password entered in a connection is written into the exported `app.js`, where anyone who can open the page can read it. For pages that others can reach, ask for the login, use a user with only the rights the page needs, or protect the site with the web server's own login.
+
+### Variables of the variable driver
+
+The VSCP variable driver keeps variables that are updated from VSCP events or written by clients, and can keep them between restarts. With a **variable** connection, widgets show and set them:
+
+1. Add a `variable` connection. Give the URL of the driver's websocket interface and, if the driver has one, its token. With a users file in the driver, give the user name and password (or tick `Ask for the login`): the user's rights in the driver decide whether the page may write. Without one, leave the user name empty.
+2. In `Settings/Variables`, link a variable of the interface to the connection and give the name of the driver variable (the variable's own name if left empty).
+3. Use the variable as the data source of widgets, in texts and in scripts as any other variable.
+
+The variable gets the driver's value when the connection opens and each time the value changes in the driver. When a widget or a script sets it, the value is written to the driver. If the driver refuses it (a read only variable, a user without the right to write, a value that does not fit the type), the user is told and the driver's value is shown again. The driver may also change the value to fit its type (an integer is rounded); the widget then shows the value the driver keeps.
+
+Tick `All driver variables` to make every variable of the driver a variable of the interface without declaring it, named with the prefix you give and the driver name (`drv_outdoor_temperature`). Variables that clients create in the driver then also appear.
+
+In scripts, `ui.connection('variables')` has functions for the driver, see [UI designer scripting](uidesigner_scripting.md#variables-of-the-variable-driver).
 
 ## Run and preview
 
