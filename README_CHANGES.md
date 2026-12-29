@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- CI: pushing a version tag makes the release: the tag is checked against `src/version.h` and README_CHANGES.md, the AppImage, Linux installer, Debian, Windows and macOS builds run for it, and the release is published with its changes and downloads, all files and their SHA256SUMS, and the PDF manual (`.github/workflows/release.yml`; run by hand it is a dry run). A tag push no longer starts the AppImage and Debian workflows themselves.
+
 ## v26.12.42 - 2026-12-29
 
 - UI designer: a `variable` connection to the VSCP variable driver (vscpl2drv-variable): project variables linked to it show the driver's variables and write what widgets and scripts set (with the driver's users, rights and token), all driver variables can be mirrored with a prefix, and scripts can get, set, create and delete driver variables and ask for timer reports

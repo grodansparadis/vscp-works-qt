@@ -1,0 +1,195 @@
+# A release, made when a version tag is pushed:
+#
+#   1. check: the tag is the version in src/version.h ("v" + major.minor.patch,
+#      with an optional suffix like "-beta" for a pre-release), and
+#      README_CHANGES.md has a section "## <tag> - <date>" for it
+#   2. the files, built by the build workflows (called here, so they are built
+#      the same way as on every push): AppImage and Linux installer, the
+#      Debian trixie packages, the Windows and the macOS installers
+#   3. release: the GitHub release, with that section of README_CHANGES.md
+#      and the downloads as its notes, and every file and SHA256SUMS attached
+#   4. the PDF manual: docs-pdf.yml is started for the tag. A release made
+#      with the built-in GITHUB_TOKEN does not start it by itself.
+#
+# To release:
+#   1. give the changes in README_CHANGES.md the heading
+#      "## v<next version> - <date>" (the version in src/version.h + 1 in the
+#      patch number) and push that commit to master;
+#   2. "Update build version" then commits the new version ([version-bump]);
+#   3. tag that commit and push the tag:
+#        git pull && git tag -a v26.12.43 -m "Release v26.12.43" && git push origin v26.12.43
+#
+# Run by hand (Actions -> Release -> Run workflow) it is a dry run: it builds
+# the branch and checks and collects everything as for the version in
+# src/version.h, keeps the result as the artifact "release-dry-run", and
+# publishes nothing.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag, version and changes
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(GITHUB_OUTPUT= bash .github/scripts/read-version.sh)
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$version"
+            echo "::notice::Dry run for $tag (the version in src/version.h)"
+          fi
+          base="${tag#v}"
+          base="${base%%-*}"
+          if [ "$base" != "$version" ]; then
+            echo "::error::The tag $tag is not the version in src/version.h ($version). Tag the version bump commit that has it."
+            exit 1
+          fi
+          if ! grep -qE "^## ${tag//./\\.}( |$)" README_CHANGES.md; then
+            msg="README_CHANGES.md has no section \"## $tag - <date>\""
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error file=README_CHANGES.md::$msg"
+              exit 1
+            fi
+            echo "::warning file=README_CHANGES.md::$msg (the dry run goes on)"
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            if [ "$tag" != "v$base" ]; then echo "prerelease=true"; else echo "prerelease=false"; fi
+          } >> "$GITHUB_OUTPUT"
+
+  appimage:
+    needs: check
+    uses: ./.github/workflows/appimage.yml
+
+  debian:
+    needs: check
+    uses: ./.github/workflows/debian-packages.yml
+
+  windows:
+    needs: check
+    uses: ./.github/workflows/msbuild.yml
+
+  macos:
+    needs: check
+    uses: ./.github/workflows/cmake-mac.yml
+
+  release:
+    needs: [check, appimage, debian, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Create the release and upload the files
+      actions: write # Start the PDF manual workflow
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      VERSION: ${{ needs.check.outputs.version }}
+      PRERELEASE: ${{ needs.check.outputs.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Collect the files
+        uses: actions/download-artifact@v8
+        with:
+          pattern: vscp-works-qt-*
+          path: dist
+          merge-multiple: true
+
+      - name: Check the files
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -l
+          for f in SHA256SUMS-*; do sha256sum -c "$f"; done
+          # Every release has these
+          missing=0
+          for f in \
+            "vscp-works-qt-$VERSION-windows-installer.exe" \
+            "vscp-works-qt-$VERSION-windows-install.zip" \
+            "vscp-works-qt-$VERSION-macos-installer.dmg" \
+            "vscp-works-qt-$VERSION-macos-install.tar.gz" \
+            "vscp-works-qt-$VERSION-linux-x86_64-installer.run" \
+            "vscpworks-$VERSION-x86_64.AppImage" \
+            "vscp-works-qt_${VERSION}_amd64_trixie.deb" \
+            "vscp-works-qt_${VERSION}_arm64_trixie.deb"; do
+            if [ ! -s "$f" ]; then
+              echo "::error::$f is missing"
+              missing=1
+            fi
+          done
+          for f in *; do
+            case "$f" in
+              *"$VERSION"*) ;;
+              *) echo "::error::$f does not have the version $VERSION in its name"; missing=1 ;;
+            esac
+          done
+          exit $missing
+
+      - name: Release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The section of README_CHANGES.md for the tag, with its heading
+          awk -v tag="$TAG" '
+            /^## / { if (found) exit; split($0, h, " "); if (h[2] == tag) found = 1 }
+            found { print }
+          ' README_CHANGES.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > notes.md
+          [ -s notes.md ] || echo "No changes are listed for $TAG in README_CHANGES.md." > notes.md
+          cat >> notes.md <<EOF
+
+          ## Downloads
+
+          Windows: installer (\`vscp-works-qt-$VERSION-windows-installer.exe\`, installs in Program Files with Start menu and desktop shortcuts and a maintenance tool for removing it), or the ZIP. macOS: installer (\`.dmg\`, installs in Applications), or the tar.gz. Linux: installer (\`.run\`, in \`~/vscp-works-qt\`, or \`/opt/vscp-works-qt\` as root, with a menu entry), the AppImage (x86_64), or the Debian 13 trixie package (amd64, arm64), also from the apt repository https://apt.vscp.org (\`sudo apt install vscp-works-qt\`).
+          EOF
+          cat notes.md
+
+      - name: Keep the dry run
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run
+          path: |
+            dist/
+            notes.md
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=()
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::The release $TAG is there already: its files are replaced"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md "${flags[@]}" dist/*
+          fi
+
+      - name: Start the PDF manual
+        if: github.ref_type == 'tag'
+        run: gh workflow run docs-pdf.yml --ref "${{ github.event.repository.default_branch }}" -f tag="$TAG"

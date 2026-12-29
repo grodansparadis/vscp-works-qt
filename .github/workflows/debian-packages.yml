@@ -10,8 +10,10 @@ name: Debian packages
 
 on:
   push:
+    branches: ['**'] # Tags are built by release.yml
   pull_request:
   workflow_dispatch:
+  workflow_call: # From release.yml
 
 jobs:
   deb:
