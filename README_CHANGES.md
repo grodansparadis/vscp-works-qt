@@ -5,7 +5,7 @@ Add each change under **Unreleased** when it is made. When a release is
 tagged, rename **Unreleased** to the version and date, and start a new
 **Unreleased** section above it.
 
-## Unreleased
+## v26.12.43 - 2026-12-30
 
 - CI: pushing a version tag makes the release: the tag is checked against `src/version.h` and README_CHANGES.md, the AppImage, Linux installer, Debian, Windows and macOS builds run for it, and the release is published with its changes and downloads, all files and their SHA256SUMS, and the PDF manual (`.github/workflows/release.yml`; run by hand it is a dry run). A tag push no longer starts the AppImage and Debian workflows themselves.
 
