@@ -35,11 +35,11 @@
 */
 // I M P O T A N T ! ! ! Lines below must be located at line
 // 39/40/41/42/43/44/45/46 I M P O T A N T ! ! !
-#define VSCPWORKS_MAJOR_VERSION     26
-#define VSCPWORKS_MINOR_VERSION     12
-#define VSCPWORKS_PATCH_VERSION     44
+#define VSCPWORKS_MAJOR_VERSION     27
+#define VSCPWORKS_MINOR_VERSION     1
+#define VSCPWORKS_PATCH_VERSION     0
 
-#define VSCPWORKS_DISPLAY_VERSION   "26.12.44"
+#define VSCPWORKS_DISPLAY_VERSION   "27.01.0"
 
 #define VSCPWORKS_COPYRIGHT                                                    \
     "Copyright (C) 2000-2027 Ake Hedman, Grodans Paradis AB, "                   \
