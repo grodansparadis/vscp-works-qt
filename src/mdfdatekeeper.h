@@ -9,7 +9,7 @@
 //
 // The MIT License (MIT)
 //
-// Copyright © 2000-2026 Ake Hedman, the VSCP project <info@vscp.org>
+// Copyright © 2000-2027 Ake Hedman, the VSCP project <info@vscp.org>
 //
 
 #ifndef MDFDATEKEEPER_H

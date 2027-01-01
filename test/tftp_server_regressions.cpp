@@ -5,7 +5,7 @@
 // block number rollover, lost packets, uploads, and the refused requests.
 //
 // The MIT License (MIT)
-// Copyright © 2000-2026 Ake Hedman, the VSCP project <info@vscp.org>
+// Copyright © 2000-2027 Ake Hedman, the VSCP project <info@vscp.org>
 
 #include "tftpserver.h"
 

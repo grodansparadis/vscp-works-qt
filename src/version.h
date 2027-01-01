@@ -4,7 +4,7 @@
 //
 // The MIT License (MIT)
 //
-// Copyright (C) 2000-2026 Ake Hedman, Grodans Paradis AB
+// Copyright (C) 2000-2027 Ake Hedman, Grodans Paradis AB
 // <info@grodansparadis.com>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -42,7 +42,7 @@
 #define VSCPWORKS_DISPLAY_VERSION   "26.12.44"
 
 #define VSCPWORKS_COPYRIGHT                                                    \
-    "Copyright (C) 2000-2026 Ake Hedman, Grodans Paradis AB, "                   \
+    "Copyright (C) 2000-2027 Ake Hedman, Grodans Paradis AB, "                   \
     "https://www.grodansparadis.com"
 #define VSCPWORKS_COPYRIGHT_HTML                                               \
     "Copyright (C) 2000-2025 Åke Hedman, <a "                                    \
